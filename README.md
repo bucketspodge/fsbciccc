@@ -44,3 +44,4 @@ Default schedule: 13:00 and 18:30 **Australia/Melbourne** local time. A third ti
 ## Upgrade an existing v0.1 deployment
 
 Execute the two CREATE TABLE statements for manager_accounts and login_limits in schema.sql using the existing D1 console. Do not delete the competition table. Upload public/app.js, src/worker.mjs, schema.sql, tests/accounts.test.mjs and README.md to the same GitHub paths, leaving wrangler.toml unchanged. Once Cloudflare deploys, sign in as administrator and test creating, redeeming and replacing a manager invitation in a private browser. No TEAM passwords are needed.
+
