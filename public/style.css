@@ -34,3 +34,6 @@
 .draft-player-owned{background:#f0f1f2;color:#59635e;border-color:#dce1de;padding:10px 8px;border-radius:6px;margin-top:3px}
 .draft-player-owned small{color:#59635e}
 .draft-player-owned .chip{background:#dfe3e1;color:#48524d}
+
+.draft-player-actions {flex-wrap:wrap;justify-content:flex-end;gap:6px}
+@media(max-width:600px){.draft-player{align-items:flex-start;flex-wrap:wrap}.draft-player-actions{justify-content:flex-start}.draft-player-actions button{min-height:38px}}

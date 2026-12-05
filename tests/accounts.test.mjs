@@ -220,7 +220,7 @@ test("runtime secret diagnostics are precise, fail closed and never disclose sec
     );
     assert.equal(r.status, 503);
     const j = await r.json();
-    assert.equal(j.version, "0.2.10");
+    assert.equal(j.version, "0.2.11");
     assert.equal(j.code, "RUNTIME_CONFIGURATION");
     for (const msg of expected) assert.ok(j.error.includes(msg));
     for (const value of [
@@ -230,4 +230,19 @@ test("runtime secret diagnostics are precise, fail closed and never disclose sec
     ])
       assert.ok(!JSON.stringify(j).includes(value));
   }
+});
+
+test('private shortlist saved in D1, visible only to owner, omitted from admin backup and preserved on restore', async () => {
+  const {call}=setup();
+  const a=(await call('login',{account:'admin',password:'test-administrator-password'})).token;
+  const create=await call('action',{type:'addPlayer',name:'Test Batter',country:'AUS',role:'Batter'},a);
+  const id=create.state.players[0].id;
+  async function manager(team){const invite=await call('invite',{team},a);return (await call('register',{team,invite:invite.invite,password:'a-long-test-password'})).token;}
+  const t1=await manager(1),t2=await manager(2);
+  const saved=await call('action',{type:'shortlist',player:id,selected:true,team:2},t1);
+  assert.equal(saved.status,200);assert.deepEqual(saved.state.myShortlist,[id]);
+  assert.deepEqual((await call('state',null,t1)).state.myShortlist,[id]);
+  const other=await call('state',null,t2);assert.deepEqual(other.state.myShortlist,[]);assert.ok(!('shortlists' in other.state));
+  const backup=await call('export',null,a);assert.ok(!('shortlists' in backup.state));
+  const restored=await call('restore',{backup},a);assert.equal(restored.status,200);assert.deepEqual((await call('state',null,t1)).state.myShortlist,[id]);
 });

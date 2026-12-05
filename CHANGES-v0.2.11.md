@@ -1,0 +1,15 @@
+# v0.2.11 — private draft shortlist and latest Test appearances
+
+Cumulative update from v0.2.10. Upload extracted contents to the existing GitHub repo. Preserve production `wrangler.toml`, database, accounts and runtime secrets. No SQL changes. The existing competition JSON supports optional shortlist and last-Test XI records; older state and backups continue to work.
+
+## Managers: Draft
+- Add/remove players with the Shortlist star, even before the draft opens. Prioritise with up/down arrows in My pre-draft shortlist. Changes are saved to the manager's account on the server, across devices. Filter to My shortlist only or sort by priority. Available players still appear before owned players in the main pool; owned shortlist targets are marked with their owner. No reservation or auto-pick. Actual picks require normal draft turn and validation.
+- Shortlists are hidden from other managers, the administrator's normal interface and shared activity log. They are omitted from downloaded backups; a restore preserves existing lists for surviving player IDs. An infrastructure/database administrator could still inspect stored data. Complete drafts make the shortlist read-only. Removing a pool player before the draft clears that player's shortlist entries.
+
+## Admin: Latest Test appearances
+- Use Admin > Latest Test appearances > XI data file, load the separately provided `FSBCICCC-AUS-NZ-last-test-XIs.json`, review records and Save latest Test XIs. Can also paste/edit JSON. Format: array of records with `country`, `date` (local match start YYYY-MM-DD), `match`, `source` (HTTPS scorecard), `xi` (exactly 11 full player names). Country records update independently. Older dates cannot overwrite newer ones. A newer record replaces the previous XI for that country. No player reimport or draft reset required.
+- Draft page shows Played last Test, Did not play last Test or Unknown (no country record). The reference match/date is displayed. These are actual playing-XI membership, not upcoming selections, fantasy points, or eligibility. All current squad names checked against the source XIs. Matching uses normalised full names, including Matt/Matthew Renshaw; use matching full names for future imports. No live API requests. After a new Test finishes, import its actual XI for each country to refresh. Late call-ups automatically match the saved record by country/name.
+- Sources: Cricket Australia Cape Town match centre (27 Oct 2026 start), corroborated by Cricbuzz 147942 playing XI; BCCI Christchurch match centre (27 Nov 2026 start), corroborated by Cricbuzz 161296 playing XI. Data checked 5 Dec 2026. Not a forecast of Perth XI.
+
+## Verification
+59 automated tests passed with Node 22.16.0, including new authenticated shortlist isolation, ranking, duplicate handling, XI validation and restore behaviour. Browser script syntax checked. Local browser navigation blocked by environment; live visual and mobile testing remain necessary. No changes to draft/scoring rules or ratings.

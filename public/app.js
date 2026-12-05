@@ -22,8 +22,10 @@ import {
   freeAgents,
   activeLoan,
   nextTest,
+  lastTestStatus,
+  validateLastTestXI,
 } from "./engine.js";
-import { defaultDraftFilters, draftPlayerRows } from "./draft-filters.js?v=0.2.10";
+import { defaultDraftFilters, draftPlayerRows } from "./draft-filters.js?v=0.2.11";
 const $ = (id) => document.getElementById(id),
   e = (v) =>
     String(v ?? "").replace(
@@ -319,15 +321,31 @@ function draftFilterControls() {
     ${field("Speciality", options("role", [["", "All specialities"], ...Object.keys(roles).map(r => [r,r])]))}
     ${field("Lineup eligibility", options("eligibility", [["", "Any role"], ["B", "Counts as batter"], ["W", "Counts as bowler"]]))}
     ${field("Fantasy team / availability", options("owner", [["all", "All players (available first)"], ["available", "Available only"], ["owned", "Owned players"], ...s.teams.map(t => [t.id, `${managerNames[t.id-1]} · ${t.name}`])]))}
-    ${field("Sort by", options("sort", [["name", "Name A–Z"], ["country", "Country, then name"], ["role", "Speciality, then name"], ["pick", "Draft pick order"]]))}
+    ${field("Last completed Test", options("lastTest", [["", "All players"], ["played", "Played"], ["not-played", "Did not play"], ["unknown", "Unknown"]]))}
+    ${!admin() ? field("Shortlist", options("shortlist", [["", "All players"], ["yes", "My shortlist only"]])) : ''}
+    ${field("Sort by", options("sort", [["name", "Name A–Z"], ["country", "Country, then name"], ["role", "Speciality, then name"], ["pick", "Draft pick order"], ...(!admin() ? [["priority", "My shortlist priority"]] : [])]))}
     <button type="button" class="secondary" id="draft-filter-reset">Reset filters</button>
   </div>`;
+}
+function lastTestNote(p) {
+  const status = lastTestStatus(s,p), record = s.lastTestXI?.[p.country];
+  return `${chip(status === 'played' ? 'Played last Test' : status === 'not-played' ? 'Did not play last Test' : 'Last Test unknown', status === 'played' ? 'good' : '')}${record ? ` <small>${e(record.date)} · ${e(record.match)}</small>` : ''}`;
+}
+function shortlistView() {
+  if (admin()) return '';
+  const list = (s.myShortlist || []).map(player).filter(Boolean);
+  const owners = s.owner ?? Object.fromEntries(s.draft.picks.map(p => [p.player,p.team]));
+  const closed = s.draft.status === 'complete';
+  return `<div class="card"><h2>My pre-draft shortlist (${list.length})</h2><p class="muted">Private to your manager account. Rank your targets before or during the draft. Nothing here reserves a player or makes an automatic pick.</p>${list.map((p,i) => `<div class="player ${owners[p.id] != null ? 'draft-player-owned' : ''}"><div><strong>${i+1}. ${e(p.name)}</strong><br><small>${e(p.country)} · ${e(p.role)}${owners[p.id] != null ? ' · Drafted by '+e(team(owners[p.id])?.name) : ' · Available'}</small></div><div class="row">${btn('↑',{type:'shortlist',player:p.id,move:-1},'secondary',closed || i===0)}${btn('↓',{type:'shortlist',player:p.id,move:1},'secondary',closed || i===list.length-1)}${btn('Remove',{type:'shortlist',player:p.id,selected:false},'secondary',closed)}</div></div>`).join('') || '<p class="muted">Use Shortlist beside any player below to start planning.</p>'}</div>`;
 }
 function draftResults() {
   const { rows, total, available } = draftPlayerRows(s, draftFilters);
   const next = order(s)[s.draft.picks.length];
   const force = admin() && forcePick;
-  return `<p class="muted draft-result-count" role="status">Showing ${rows.length} of ${total} players · ${available} available · ${total-available} owned</p>${rows.map(({player:p, owner, pick}) => `<div class="player draft-player${owner !== null ? " draft-player-owned" : ""}"><div><strong>${e(p.name)}</strong><br><small>${e(countries[p.country] || p.country)} · ${e(p.role)}</small>${pick ? `<br><small>Draft pick ${pick}</small>` : ''}</div>${owner !== null ? `<div class="draft-player-owner">${chip("Owned")}<br><small>${name(owner)}</small></div>` : btn("Draft", { type: "pick", team: next, player: p.id, ...(force ? { force: true } : {}) }, "secondary", s.draft.status !== "live" || !next || (!admin() && actor.team !== next))}</div>`).join("") || '<p class="muted">No players match these filters. Reset filters or change your search.</p>'}`;
+  return `<p class="muted draft-result-count" role="status">Showing ${rows.length} of ${total} players · ${available} available · ${total-available} owned</p>${rows.map(({player:p, owner, pick}) => {
+    const rank = (s.myShortlist || []).indexOf(p.id);
+    return `<div class="player draft-player${owner !== null ? " draft-player-owned" : ""}"><div><strong>${e(p.name)}</strong>${rank >= 0 ? ` ${chip('Shortlist #'+(rank+1))}` : ''}<br><small>${e(countries[p.country] || p.country)} · ${e(p.role)}</small><br>${lastTestNote(p)}${pick ? `<br><small>Draft pick ${pick}</small>` : ''}</div><div class="row draft-player-actions">${!admin() && s.draft.status !== 'complete' ? btn(rank >= 0 ? '★ Shortlisted' : '☆ Shortlist',{type:'shortlist',player:p.id,selected:rank < 0},'secondary') : ''}${owner !== null ? `<div class="draft-player-owner">${chip("Owned")}<br><small>${name(owner)}</small></div>` : btn("Draft", { type: "pick", team: next, player: p.id, ...(force ? { force: true } : {}) }, "secondary", s.draft.status !== "live" || !next || (!admin() && actor.team !== next))}</div></div>`;
+  }).join("") || '<p class="muted">No players match these filters. Reset filters or change your search.</p>'}`;
 }
 function refreshDraftResults() {
   const results = $("draft-results");
@@ -345,7 +363,7 @@ function draft() {
         return p ? e(player(p.player)?.name) : "—";
       }),
     ]),
-  )}</div><div class="card"><h2>Player pool</h2>${draftFilterControls()}${admin() && s.draft.status === "live" ? `<label class="check"><input type="checkbox" id="force-pick" ${force ? "checked" : ""}>Override lineup check (only if the draft is stuck)</label>` : ""}<div id="draft-results">${draftResults()}</div></div>`;
+  )}</div>${shortlistView()}<div class="card"><h2>Player pool</h2>${draftFilterControls()}${admin() && s.draft.status === "live" ? `<label class="check"><input type="checkbox" id="force-pick" ${force ? "checked" : ""}>Override lineup check (only if the draft is stuck)</label>` : ""}<div id="draft-results">${draftResults()}</div></div>`;
 }
 function lineup() {
   let t = admin() ? teamId : actor.team,
@@ -775,6 +793,10 @@ document.addEventListener("drop", (ev) => {
   clearDraftDrag();
 });
 document.addEventListener("dragend", clearDraftDrag);
+function lastTestAdminView() {
+  const records = Object.values(s.lastTestXI || {});
+  return `<div class="card"><h2>Latest Test appearances</h2><p class="muted">Import the actual XI for each country's latest completed Test. This updates the draft badges only, not player records, ownership or scores. Players outside that XI are marked Did not play. Countries with no record are Unknown. Review the scorecard before saving.</p>${records.map(r=>`<p><strong>${e(countries[r.country])}</strong> · ${e(r.date)} · ${e(r.match)} · <a href="${e(r.source)}" target="_blank" rel="noopener noreferrer">Scorecard source</a></p>`).join('')}${form('lastTestXI', `<label>XI data file<input id="last-test-file" type="file" accept=".json,application/json"></label><label>XI records (JSON)<textarea name="records" id="last-test-json" rows="7" placeholder='[{"country":"AUS","date":"2026-10-27","match":"vs South Africa, Cape Town","source":"https://...","xi":["...11 actual names..."]}]' required></textarea></label>`, 'Save latest Test XIs')}</div>`;
+}
 function adminView() {
   return `<h1>Competition administration</h1><p class="muted">Configure the competition before opening the draft. Match details and scheduled updates are independently configurable.</p><div class="card"><h2>Series & draft</h2>${enableIf(form(
     "settings",
@@ -821,7 +843,7 @@ function adminView() {
         s.draft.status !== "setup",
       ),
     ]),
-  )}</div></div><div class="card"><h2>Test configuration</h2>${matchSelect()}${form("match", `<div class="formgrid section">${field("Test / venue name", inp("name", m().name, "text", "required"))}${field("Start date (Melbourne)", inp("start", m().start, "date"))}${field("End date (Melbourne)", inp("end", m().end, "date"))}${field("Selection deadline (your device time)", inp("deadline", m().deadline ? new Date(Date.parse(m().deadline) - new Date(m().deadline).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "", "datetime-local"))}${field("CricAPI match ID", inp("apiId", m().apiId))}${field("Update times for this Test (optional, e.g. 17:00, 21:30)", inp("slots", (m().slots || []).join(", "), "text", 'placeholder="Blank = default schedule"'))}<label class="check"><input type="checkbox" name="auto" ${m().auto ? "checked" : ""}>Enable scheduled fetches</label></div>`, "Save Test")}</div><div class="card"><h2>Update schedule</h2><p>Default for every Test: two daily fetches, with an optional third. Times are Melbourne local time. A Test can override these (for example Perth, where play finishes around 20:30 Melbourne time); make sure one update falls after stumps.</p>${form("slots", `<div class="formgrid">${[0, 1, 2].map((i) => field("Update " + (i + 1) + (i === 2 ? " (optional)" : ""), inp("slot" + i, s.slots[i] || "", "time", i < 2 ? "required" : ""))).join("")}</div>`, "Save update schedule")}</div><div class="card"><h2>Scoring weights</h2>${weightsView()}</div>${demo ? "" : backupView()}`;
+  )}</div></div>${lastTestAdminView()}<div class="card"><h2>Test configuration</h2>${matchSelect()}${form("match", `<div class="formgrid section">${field("Test / venue name", inp("name", m().name, "text", "required"))}${field("Start date (Melbourne)", inp("start", m().start, "date"))}${field("End date (Melbourne)", inp("end", m().end, "date"))}${field("Selection deadline (your device time)", inp("deadline", m().deadline ? new Date(Date.parse(m().deadline) - new Date(m().deadline).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "", "datetime-local"))}${field("CricAPI match ID", inp("apiId", m().apiId))}${field("Update times for this Test (optional, e.g. 17:00, 21:30)", inp("slots", (m().slots || []).join(", "), "text", 'placeholder="Blank = default schedule"'))}<label class="check"><input type="checkbox" name="auto" ${m().auto ? "checked" : ""}>Enable scheduled fetches</label></div>`, "Save Test")}</div><div class="card"><h2>Update schedule</h2><p>Default for every Test: two daily fetches, with an optional third. Times are Melbourne local time. A Test can override these (for example Perth, where play finishes around 20:30 Melbourne time); make sure one update falls after stumps.</p>${form("slots", `<div class="formgrid">${[0, 1, 2].map((i) => field("Update " + (i + 1) + (i === 2 ? " (optional)" : ""), inp("slot" + i, s.slots[i] || "", "time", i < 2 ? "required" : ""))).join("")}</div>`, "Save update schedule")}</div><div class="card"><h2>Scoring weights</h2>${weightsView()}</div>${demo ? "" : backupView()}`;
 }
 function backupView() {
   return `<div class="card"><h2>Backup and restore</h2><p class="muted">Download a copy after the draft and after each Test. Manager passwords are not included and are not affected by a restore.</p><div class="row"><button type="button" id="backup-download" class="secondary">Download backup</button></div><label>Restore from backup file<input type="file" id="backup-file" accept=".json,application/json"></label><p class="muted">Restoring replaces the whole competition (draft, lineups, scores) with the file's contents.</p></div>`;
@@ -1043,6 +1065,7 @@ document.addEventListener("click", (ev) => {
     token = "";
     actor = null;
     s = null;
+    draftFilters = defaultDraftFilters();
     login();
   }
   if (b.id === "reset-demo" && confirm("Reset all local demo data?")) {
@@ -1059,6 +1082,12 @@ document.addEventListener("change", (ev) => {
   }
   if (el.name === "mode" && el.closest('form[data-form="settings"]')) {
     refreshDraftOrder($("draft-order-list"));
+    return;
+  }
+  if (el.id === "last-test-file") {
+    const file = el.files?.[0];
+    if (file && file.size <= 100000) file.text().then(t => { if ($("last-test-json")) $("last-test-json").value = t; }).catch(()=>toast('Unable to read file',true));
+    else if (file) toast('File exceeds 100 KB',true);
     return;
   }
   if (el.id === "series-file") {
@@ -1212,6 +1241,12 @@ document.addEventListener("submit", async (ev) => {
     }
     let a = {};
     switch (type) {
+      case "lastTestXI": {
+        const records = validateLastTestXI(JSON.parse(String(get('records'))));
+        if (!confirm('Save verified XIs? '+records.map(r=>`${r.country}: ${r.date} ${r.match} (${r.xi.length} players)`).join('; '))) return;
+        a = {type:'lastTestXI',records};
+        break;
+      }
       case "weights": {
         let weights = labels.map((_, i) => get("weight" + i));
         if (weights.some((v) => v === null || String(v).trim() === ""))

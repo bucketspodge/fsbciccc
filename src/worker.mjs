@@ -12,7 +12,7 @@ import {
   searchSeries,
   loadSeriesSetup,
 } from "./provider.mjs";
-export const VERSION = "0.2.10";
+export const VERSION = "0.2.11";
 const json = (x, status = 200, extra = {}) =>
   new Response(JSON.stringify(x), {
     status,
@@ -432,6 +432,8 @@ async function pull(e, id, key = null) {
 async function exportState(e, actor) {
   if (actor.role !== "admin") return json({ error: "Administrator only" }, 403);
   let { version, s } = await read(e);
+  // Private draft planning is not part of the shared competition backup.
+  delete s.shortlists;
   let stamp = new Date().toISOString();
   return json(
     {
@@ -452,8 +454,11 @@ async function restoreState(r, e, actor) {
   let { backup } = await body(r);
   let x = validateBackup(backup);
   await mutate(e, (s) => {
+    const shortlists = s.shortlists || {};
     for (let k of Object.keys(s)) delete s[k];
     Object.assign(s, structuredClone(x));
+    // Preserve current private lists only for player IDs present after restore.
+    s.shortlists = Object.fromEntries(Object.entries(shortlists).map(([k,list]) => [k,list.filter(id => s.players.some(p => p.id === id))]));
     s.activity.unshift({
       at: new Date().toISOString(),
       message: `Restored backup from ${String(backup.exportedAt || "unknown time").slice(0, 40)}`,
