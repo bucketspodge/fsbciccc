@@ -23,6 +23,7 @@ import {
   activeLoan,
   nextTest,
 } from "./engine.js";
+import { defaultDraftFilters, draftPlayerRows } from "./draft-filters.js?v=0.2.10";
 const $ = (id) => document.getElementById(id),
   e = (v) =>
     String(v ?? "").replace(
@@ -77,7 +78,7 @@ let token =
   tab = "Overview",
   matchId = 1,
   teamId = 1,
-  search = "",
+  draftFilters = defaultDraftFilters(),
   scorePlayer = "",
   archive = [],
   forcePick = false,
@@ -309,16 +310,31 @@ function overview() {
       .join("") || '<p class="muted">No activity yet.</p>'
   }</div>`;
 }
+function draftFilterControls() {
+  const options = (key, list) => `<select id="draft-filter-${key}" data-draft-filter="${key}">${opts(list, draftFilters[key])}</select>`;
+  const countriesInPool = [...new Set(s.players.map(p => p.country))].sort();
+  return `<div class="draft-filter-grid">
+    ${field("Search players", `<input id="search" type="search" value="${e(draftFilters.search)}" placeholder="Name, country or role" autocomplete="off">`)}
+    ${field("International team", options("country", [["", "All countries"], ...countriesInPool.map(c => [c, countries[c] || c])]))}
+    ${field("Speciality", options("role", [["", "All specialities"], ...Object.keys(roles).map(r => [r,r])]))}
+    ${field("Lineup eligibility", options("eligibility", [["", "Any role"], ["B", "Counts as batter"], ["W", "Counts as bowler"]]))}
+    ${field("Fantasy team / availability", options("owner", [["all", "All players (available first)"], ["available", "Available only"], ["owned", "Owned players"], ...s.teams.map(t => [t.id, `${managerNames[t.id-1]} · ${t.name}`])]))}
+    ${field("Sort by", options("sort", [["name", "Name A–Z"], ["country", "Country, then name"], ["role", "Speciality, then name"], ["pick", "Draft pick order"]]))}
+    <button type="button" class="secondary" id="draft-filter-reset">Reset filters</button>
+  </div>`;
+}
+function draftResults() {
+  const { rows, total, available } = draftPlayerRows(s, draftFilters);
+  const next = order(s)[s.draft.picks.length];
+  const force = admin() && forcePick;
+  return `<p class="muted draft-result-count" role="status">Showing ${rows.length} of ${total} players · ${available} available · ${total-available} owned</p>${rows.map(({player:p, owner, pick}) => `<div class="player draft-player${owner !== null ? " draft-player-owned" : ""}"><div><strong>${e(p.name)}</strong><br><small>${e(countries[p.country] || p.country)} · ${e(p.role)}</small>${pick ? `<br><small>Draft pick ${pick}</small>` : ''}</div>${owner !== null ? `<div class="draft-player-owner">${chip("Owned")}<br><small>${name(owner)}</small></div>` : btn("Draft", { type: "pick", team: next, player: p.id, ...(force ? { force: true } : {}) }, "secondary", s.draft.status !== "live" || !next || (!admin() && actor.team !== next))}</div>`).join("") || '<p class="muted">No players match these filters. Reset filters or change your search.</p>'}`;
+}
+function refreshDraftResults() {
+  const results = $("draft-results");
+  if (results) results.innerHTML = draftResults();
+}
 function draft() {
-  let next = order(s)[s.draft.picks.length],
-    chosen = new Set(s.draft.picks.map((x) => x.player)),
-    pool = s.players.filter(
-      (p) =>
-        !chosen.has(p.id) &&
-        `${p.name} ${p.country} ${p.role}`
-          .toLowerCase()
-          .includes(search.toLowerCase()),
-    );
+  let next = order(s)[s.draft.picks.length];
   let force = admin() && forcePick;
   return `<h1>Draft room</h1><p class="muted">${s.squadSize} rounds · ${e(s.draft.mode)} draft · one owner per player</p><div class="card"><div class="row between"><div>${chip(s.draft.status)}<h2 style="margin-top:8px">${next ? e(team(next).name) + " on the clock" : "Draft complete"}</h2><small>Pick ${Math.min(s.draft.picks.length + 1, s.squadSize * 4)} of ${s.squadSize * 4}</small></div><div class="row">${admin() ? (s.draft.status === "setup" ? btn("Open draft", { type: "startDraft" }) : ["paused", "live"].includes(s.draft.status) ? btn(s.draft.status === "live" ? "Pause" : "Resume", { type: "pauseDraft" }, "secondary") : "") + (s.draft.picks.length ? btn("Undo last pick", { type: "undoPick" }, "secondary") : "") : ""}</div></div></div><div class="card"><h2>Draft board</h2>${table(
     ["Round", ...s.draft.order.map((t) => team(t).name)],
@@ -329,7 +345,7 @@ function draft() {
         return p ? e(player(p.player)?.name) : "—";
       }),
     ]),
-  )}</div><div class="card"><div class="row between"><h2>Available players (${pool.length})</h2><input id="search" value="${e(search)}" placeholder="Search name, role or country"></div>${admin() && s.draft.status === "live" ? `<label class="check"><input type="checkbox" id="force-pick" ${force ? "checked" : ""}>Override lineup check (only if the draft is stuck)</label>` : ""}${pool.map((p) => `<div class="player"><div><strong>${e(p.name)}</strong><br><small>${e(p.country)} · ${e(p.role)}</small></div>${btn("Draft", { type: "pick", team: next, player: p.id, ...(force ? { force: true } : {}) }, "secondary", s.draft.status !== "live" || (!admin() && actor.team !== next))}</div>`).join("") || '<p class="muted">No available players. Administrator can add players before opening the draft.</p>'}</div>`;
+  )}</div><div class="card"><h2>Player pool</h2>${draftFilterControls()}${admin() && s.draft.status === "live" ? `<label class="check"><input type="checkbox" id="force-pick" ${force ? "checked" : ""}>Override lineup check (only if the draft is stuck)</label>` : ""}<div id="draft-results">${draftResults()}</div></div>`;
 }
 function lineup() {
   let t = admin() ? teamId : actor.team,
@@ -905,6 +921,12 @@ function render() {
 document.addEventListener("click", (ev) => {
   let b = ev.target.closest("button");
   if (!b) return;
+  if (b.id === "draft-filter-reset") {
+    draftFilters = defaultDraftFilters();
+    render();
+    $("search")?.focus();
+    return;
+  }
   if (b.dataset.draftMove) {
     const row = b.closest("[data-draft-team]"), list = row?.parentElement;
     if (!list || list.dataset.editable !== "true" || b.disabled) return;
@@ -1030,6 +1052,11 @@ document.addEventListener("click", (ev) => {
 });
 document.addEventListener("change", (ev) => {
   let el = ev.target;
+  if (el.dataset.draftFilter) {
+    draftFilters[el.dataset.draftFilter] = el.value;
+    refreshDraftResults();
+    return;
+  }
   if (el.name === "mode" && el.closest('form[data-form="settings"]')) {
     refreshDraftOrder($("draft-order-list"));
     return;
@@ -1125,11 +1152,9 @@ document.addEventListener("input", (ev) => {
     return;
   }
   if (el.id === "search") {
-    search = el.value;
-    let pos = el.selectionStart;
-    render();
-    $("search")?.focus();
-    $("search")?.setSelectionRange(pos, pos);
+    draftFilters.search = el.value;
+    refreshDraftResults();
+    return;
   }
   if (/^v\d+$/.test(el.name) && $("score-total"))
     $("score-total").textContent = score(
@@ -1308,7 +1333,7 @@ else login();
 let lastPoll = 0;
 async function poll(force = false) {
   if (!s || demo || document.hidden || tab === "Admin") return;
-  if (document.activeElement?.tagName === "INPUT" && !force) return;
+  if (document.activeElement?.tagName === "INPUT" && tab !== "Draft" && !force) return;
   if (
     !["Overview", "Draft", "Ladder", "My team", "Trades"].includes(tab) &&
     !force
@@ -1325,7 +1350,19 @@ async function poll(force = false) {
     if (j.version !== version) {
       s = j.state;
       version = j.version;
-      if (document.activeElement?.tagName !== "INPUT") render();
+      if (tab === "Draft") {
+        const focused = document.activeElement;
+        const id = focused?.id;
+        const restore = id === "search" || id?.startsWith("draft-filter-");
+        const start = id === "search" ? focused.selectionStart : null;
+        const end = id === "search" ? focused.selectionEnd : null;
+        render();
+        if (restore) {
+          const control = $(id);
+          control?.focus({preventScroll:true});
+          if (id === "search" && start !== null) control?.setSelectionRange(start,end);
+        }
+      } else if (document.activeElement?.tagName !== "INPUT") render();
     }
   } catch {}
 }

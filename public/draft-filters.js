@@ -1,0 +1,22 @@
+// Presentation-only filtering: the server remains authoritative for every pick.
+import { roles, countries, ownersFromPicks } from './engine.js';
+export const defaultDraftFilters = () => ({ search: '', country: '', role: '', eligibility: '', owner: 'all', sort: 'name' });
+const fold = v => String(v ?? '').normalize('NFKD').replace(/\p{M}/gu, '').replace(/[’‘]/g, "'").toLowerCase().trim();
+export function draftPlayerRows(state, filters = defaultDraftFilters()) {
+  const owners = state.owner ?? ownersFromPicks(state);
+  const picks = new Map(state.draft.picks.map((p, i) => [p.player, i + 1]));
+  const query = fold(filters.search);
+  const rows = state.players.map(player => ({ player, owner: owners[player.id] ?? null, pick: picks.get(player.id) ?? null }));
+  const available = rows.filter(r => r.owner === null).length;
+  const matched = rows.filter(({player: p, owner}) => {
+    const t = state.teams.find(t => t.id === owner);
+    return (!query || fold(`${p.name} ${p.country} ${countries[p.country] ?? ''} ${p.role} ${t?.name ?? ''}`).includes(query)) &&
+      (!filters.country || p.country === filters.country) &&
+      (!filters.role || p.role === filters.role) &&
+      (!filters.eligibility || (roles[p.role] ?? []).includes(filters.eligibility)) &&
+      (filters.owner === 'all' || (filters.owner === 'available' ? owner === null : filters.owner === 'owned' ? owner !== null : owner === Number(filters.owner)));
+  });
+  const byName = (a,b) => a.player.name.localeCompare(b.player.name) || String(a.player.id).localeCompare(String(b.player.id));
+  matched.sort((a,b) => Number(a.owner !== null) - Number(b.owner !== null) || (filters.sort === 'country' ? a.player.country.localeCompare(b.player.country) : filters.sort === 'role' ? a.player.role.localeCompare(b.player.role) : filters.sort === 'pick' ? (a.pick ?? Infinity) - (b.pick ?? Infinity) : 0) || byName(a,b));
+  return { rows: matched, total: rows.length, available };
+}

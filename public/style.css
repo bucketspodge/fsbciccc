@@ -19,3 +19,18 @@
 .draft-drop-target{outline:2px solid var(--green);outline-offset:1px}
 .draft-round-preview{color:var(--green);font-weight:600;overflow-wrap:anywhere}
 @media(max-width:600px){.draft-order-row{gap:7px;padding:7px}.draft-order-buttons{gap:4px}}
+
+/* Draft discovery controls: usable without horizontal scrolling. */
+.draft-filter-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;align-items:end;margin-bottom:14px}
+.draft-filter-grid input,.draft-filter-grid select{width:100%}
+.draft-filter-grid button{justify-self:start;min-height:42px}
+.draft-result-count{font-size:13px;margin:12px 0 4px}
+.draft-player>div:first-child{min-width:0;overflow-wrap:anywhere}
+.draft-player-owner{text-align:right;max-width:45%;overflow-wrap:anywhere}
+.draft-player button{flex-shrink:0}
+@media(max-width:600px){.draft-filter-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.draft-filter-grid label:first-child{grid-column:1/-1}.draft-filter-grid select{font-size:13px}.draft-filter-grid button{grid-column:1/-1}}
+
+/* Keep drafted/owned players visible but clearly distinct from available picks. */
+.draft-player-owned{background:#f0f1f2;color:#59635e;border-color:#dce1de;padding:10px 8px;border-radius:6px;margin-top:3px}
+.draft-player-owned small{color:#59635e}
+.draft-player-owned .chip{background:#dfe3e1;color:#48524d}
