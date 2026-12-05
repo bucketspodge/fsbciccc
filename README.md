@@ -1,6 +1,6 @@
-# FSBCICCC v0.2.8 — complete application source
+# FSBCICCC v0.2.9 — complete application source
 
-v0.2.4 fixed the launch issues found in the independent review; v0.2.5 added the follow-up fixes from the second review; v0.2.6 added swaps with undrafted players, trades and one-Test trades; v0.2.7 added trade offer expiry; v0.2.8 allows players to be added after the draft. See ../CHANGES-v0.2.8.md, ../CHANGES-v0.2.7.md, ../CHANGES-v0.2.6.md, ../CHANGES-v0.2.5.md and ../CHANGES-v0.2.4.md for every change and the upgrade steps for the existing site.
+v0.2.4 fixed the launch issues found in the independent review; v0.2.5 added the follow-up fixes from the second review; v0.2.6 added swaps with undrafted players, trades and one-Test trades; v0.2.7 added trade offer expiry; v0.2.8 allows players to be added after the draft. v0.2.9 replaces numeric draft order entry with manager-name reordering. See CHANGES-v0.2.9.md and CHANGES-v0.2.8.md, ../CHANGES-v0.2.7.md, ../CHANGES-v0.2.6.md, ../CHANGES-v0.2.5.md and ../CHANGES-v0.2.4.md for every change and the upgrade steps for the existing site.
 
 A small invite-only fantasy Test cricket application for four managers. Plain HTML, CSS and JavaScript frontend; JavaScript ES modules in a Cloudflare Worker; D1 (SQLite) database. No React, Supabase, build bundler, external client CDN or Google Apps Script runtime dependency. All source files required to run this release are in this directory. See ../START-HERE.md and ../review/REVIEW-BRIEF.md for context.
 
@@ -26,7 +26,7 @@ Open http://127.0.0.1:8787. Local administrator password: `local-admin-demo-pass
 - `src/worker.mjs`: API endpoints, authentication, rate limiting, database state persistence and scheduler.
 - `schema.sql`: three D1 tables, safe CREATE TABLE IF NOT EXISTS; no deletion of existing data.
 - `local.mjs`: loopback test server and SQLite adapter for the Worker handler.
-- `tests/`: 46 automated Node tests across engine, accounts, series import, the v0.2.4/v0.2.5 fixes and trades (`v024.test.mjs`, `v025.test.mjs`, `trades.test.mjs`).
+- `tests/`: 48 automated Node tests across engine, accounts, series import, the v0.2.4/v0.2.5 fixes and trades (`v024.test.mjs`, `v025.test.mjs`, `trades.test.mjs`).
 - `wrangler.toml`: original deploy template; placeholder D1 ID; compare with production settings before deploying.
 - `.gitignore`, `package.json`: excludes local secrets/databases and declares Wrangler development tooling.
 

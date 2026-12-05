@@ -690,8 +690,77 @@ function weightsView() {
     "Save scoring weights",
   )}`;
 }
+// Each manager appears exactly once. Reordering moves existing rows instead of
+// editing IDs or choosing four independent values that could contain duplicates.
+function draftOrderView() {
+  const editable = s.draft.status === "setup";
+  const roundTwo = s.draft.mode === "snake" ? [...s.draft.order].reverse() : s.draft.order;
+  const manager = (id) => managerNames[id - 1];
+  return `<section class="draft-order-control" aria-labelledby="draft-order-title">
+    <h3 id="draft-order-title">Draft order · first round</h3>
+    <p class="muted">${editable ? "Drag managers into order, or use the up and down buttons. The top manager picks first. Save series settings to apply." : "Draft order is locked because the draft has started."}</p>
+    <ol id="draft-order-list" class="draft-order-list" data-editable="${editable}">${s.draft.order.map((id, i) => `<li class="draft-order-row" data-draft-team="${id}" draggable="${editable}">
+      <span class="draft-grip" aria-hidden="true">⋮⋮</span><span class="draft-position">${i + 1}</span>
+      <span class="draft-manager"><strong><span class="teamdot" style="background:${e(team(id)?.color)}"></span>${e(manager(id))}</strong><small>${e(team(id)?.name)}</small></span>
+      <span class="draft-order-buttons"><button type="button" class="secondary" data-draft-move="-1" aria-label="Move ${e(manager(id))} up" ${!editable || i === 0 ? "disabled" : ""}>↑</button><button type="button" class="secondary" data-draft-move="1" aria-label="Move ${e(manager(id))} down" ${!editable || i === s.draft.order.length - 1 ? "disabled" : ""}>↓</button></span>
+    </li>`).join("")}</ol>
+    <p class="draft-round-preview" aria-live="polite" id="draft-round-preview">Round 2: ${roundTwo.map(manager).map(e).join(" → ")}</p>
+  </section>`;
+}
+function readDraftOrder(root = document) {
+  return [...root.querySelectorAll("#draft-order-list > [data-draft-team]")].map((row) => Number(row.dataset.draftTeam));
+}
+function refreshDraftOrder(list) {
+  const rows = [...list.children];
+  const editable = list.dataset.editable === "true";
+  rows.forEach((row, i) => {
+    row.querySelector(".draft-position").textContent = i + 1;
+    row.querySelector('[data-draft-move="-1"]').disabled = !editable || i === 0;
+    row.querySelector('[data-draft-move="1"]').disabled = !editable || i === rows.length - 1;
+  });
+  const ids = readDraftOrder(list.closest("form"));
+  const mode = list.closest("form").elements.mode.value;
+  const roundTwo = mode === "snake" ? [...ids].reverse() : ids;
+  $("draft-round-preview").textContent = "Round 2: " + roundTwo.map((id) => managerNames[id - 1]).join(" → ");
+}
+let draggedDraftRow = null;
+function clearDraftDrag() {
+  draggedDraftRow?.classList.remove("draft-dragging");
+  document.querySelectorAll(".draft-drop-target").forEach((row) => row.classList.remove("draft-drop-target"));
+  draggedDraftRow = null;
+}
+document.addEventListener("dragstart", (ev) => {
+  const row = ev.target.closest?.("[data-draft-team]");
+  if (!row || row.parentElement.dataset.editable !== "true") return;
+  draggedDraftRow = row;
+  ev.dataTransfer.effectAllowed = "move";
+  ev.dataTransfer.setData("text/plain", row.dataset.draftTeam);
+  row.classList.add("draft-dragging");
+});
+document.addEventListener("dragover", (ev) => {
+  const row = ev.target.closest?.("[data-draft-team]");
+  if (!draggedDraftRow || !row || row.parentElement !== draggedDraftRow.parentElement) return;
+  ev.preventDefault();
+  ev.dataTransfer.dropEffect = "move";
+  document.querySelectorAll(".draft-drop-target").forEach((r) => r.classList.remove("draft-drop-target"));
+  if (row !== draggedDraftRow) row.classList.add("draft-drop-target");
+});
+document.addEventListener("drop", (ev) => {
+  const row = ev.target.closest?.("[data-draft-team]");
+  if (!draggedDraftRow || !row || row.parentElement !== draggedDraftRow.parentElement) return;
+  ev.preventDefault();
+  const list = row.parentElement;
+  if (row !== draggedDraftRow && list.dataset.editable === "true") {
+    const rows = [...list.children];
+    if (rows.indexOf(draggedDraftRow) < rows.indexOf(row)) row.after(draggedDraftRow);
+    else row.before(draggedDraftRow);
+    refreshDraftOrder(list);
+  }
+  clearDraftDrag();
+});
+document.addEventListener("dragend", clearDraftDrag);
 function adminView() {
-  return `<h1>Competition administration</h1><p class="muted">Configure the competition before opening the draft. Match details and scheduled updates are independently configurable.</p><div class="card"><h2>Series & draft</h2>${form(
+  return `<h1>Competition administration</h1><p class="muted">Configure the competition before opening the draft. Match details and scheduled updates are independently configurable.</p><div class="card"><h2>Series & draft</h2>${enableIf(form(
     "settings",
     `<div class="formgrid">${field("Series title", inp("title", s.title, "text", "required"))}${field(
       "Squad size",
@@ -711,9 +780,9 @@ function adminView() {
         ],
         s.draft.mode,
       )}</select>`,
-    )}${field("Draft order (team IDs)", inp("order", s.draft.order.join(","), "text", "required"))}${s.teams.map((t) => field("Team " + t.id, inp("name" + t.id, t.name, "text", "required"))).join("")}</div>`,
+    )}</div>${draftOrderView()}<div class="formgrid">${s.teams.map((t) => field(e(managerNames[t.id - 1]) + " · team name", inp("name" + t.id, t.name, "text", "required"))).join("")}</div>`,
     "Save series settings",
-  )}</div>${seriesImportView()}<div class="card"><h2>Player pool (${s.players.length})</h2>${form(
+  ), s.draft.status === "setup")}</div>${seriesImportView()}<div class="card"><h2>Player pool (${s.players.length})</h2>${form(
     "player",
     `<div class="formgrid">${field("Name", inp("name", "", "text", "required"))}${field("Country", `<select name="country">${opts(Object.entries(countries), "AUS")}</select>`)}${field(
       "Role",
@@ -836,6 +905,19 @@ function render() {
 document.addEventListener("click", (ev) => {
   let b = ev.target.closest("button");
   if (!b) return;
+  if (b.dataset.draftMove) {
+    const row = b.closest("[data-draft-team]"), list = row?.parentElement;
+    if (!list || list.dataset.editable !== "true" || b.disabled) return;
+    const direction = Number(b.dataset.draftMove);
+    const target = direction === -1 ? row.previousElementSibling : row.nextElementSibling;
+    if (!target) return;
+    if (direction === -1) target.before(row);
+    else target.after(row);
+    refreshDraftOrder(list);
+    if (b.disabled) row.querySelector(`[data-draft-move="${-direction}"]`).focus();
+    else b.focus();
+    return;
+  }
   if (b.id === "series-search" || b.id === "series-fetch") {
     seriesLookup(b.id === "series-search" ? "search" : "fetch", b);
     return;
@@ -948,6 +1030,10 @@ document.addEventListener("click", (ev) => {
 });
 document.addEventListener("change", (ev) => {
   let el = ev.target;
+  if (el.name === "mode" && el.closest('form[data-form="settings"]')) {
+    refreshDraftOrder($("draft-order-list"));
+    return;
+  }
   if (el.id === "series-file") {
     let f = el.files?.[0];
     if (f) {
@@ -1120,7 +1206,7 @@ document.addEventListener("submit", async (ev) => {
           title: get("title"),
           squadSize: Number(get("squadSize")),
           mode: get("mode"),
-          order: get("order").split(",").map(Number),
+          order: readDraftOrder(f),
           names: [1, 2, 3, 4].map((i) => get("name" + i)),
         };
         break;
@@ -1221,7 +1307,7 @@ else login();
 // draft, otherwise every 60 seconds. Keeps well inside Cloudflare's free daily limits.
 let lastPoll = 0;
 async function poll(force = false) {
-  if (!s || demo || document.hidden) return;
+  if (!s || demo || document.hidden || tab === "Admin") return;
   if (document.activeElement?.tagName === "INPUT" && !force) return;
   if (
     !["Overview", "Draft", "Ladder", "My team", "Trades"].includes(tab) &&

@@ -220,7 +220,7 @@ test("runtime secret diagnostics are precise, fail closed and never disclose sec
     );
     assert.equal(r.status, 503);
     const j = await r.json();
-    assert.equal(j.version, "0.2.8");
+    assert.equal(j.version, "0.2.9");
     assert.equal(j.code, "RUNTIME_CONFIGURATION");
     for (const msg of expected) assert.ok(j.error.includes(msg));
     for (const value of [
