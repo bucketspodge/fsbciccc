@@ -25,7 +25,10 @@ import {
   lastTestStatus,
   validateLastTestXI,
 } from "./engine.js";
-import { defaultDraftFilters, draftPlayerRows } from "./draft-filters.js?v=0.2.11";
+import {
+  defaultDraftFilters,
+  draftPlayerRows,
+} from "./draft-filters.js?v=0.2.12";
 const $ = (id) => document.getElementById(id),
   e = (v) =>
     String(v ?? "").replace(
@@ -313,39 +316,86 @@ function overview() {
   }</div>`;
 }
 function draftFilterControls() {
-  const options = (key, list) => `<select id="draft-filter-${key}" data-draft-filter="${key}">${opts(list, draftFilters[key])}</select>`;
-  const countriesInPool = [...new Set(s.players.map(p => p.country))].sort();
+  const options = (key, list) =>
+    `<select id="draft-filter-${key}" data-draft-filter="${key}">${opts(list, draftFilters[key])}</select>`;
+  const countriesInPool = [...new Set(s.players.map((p) => p.country))].sort();
   return `<div class="draft-filter-grid">
     ${field("Search players", `<input id="search" type="search" value="${e(draftFilters.search)}" placeholder="Name, country or role" autocomplete="off">`)}
-    ${field("International team", options("country", [["", "All countries"], ...countriesInPool.map(c => [c, countries[c] || c])]))}
-    ${field("Speciality", options("role", [["", "All specialities"], ...Object.keys(roles).map(r => [r,r])]))}
-    ${field("Lineup eligibility", options("eligibility", [["", "Any role"], ["B", "Counts as batter"], ["W", "Counts as bowler"]]))}
-    ${field("Fantasy team / availability", options("owner", [["all", "All players (available first)"], ["available", "Available only"], ["owned", "Owned players"], ...s.teams.map(t => [t.id, `${managerNames[t.id-1]} · ${t.name}`])]))}
-    ${field("Last completed Test", options("lastTest", [["", "All players"], ["played", "Played"], ["not-played", "Did not play"], ["unknown", "Unknown"]]))}
-    ${!admin() ? field("Shortlist", options("shortlist", [["", "All players"], ["yes", "My shortlist only"]])) : ''}
+    ${field("International team", options("country", [["", "All countries"], ...countriesInPool.map((c) => [c, countries[c] || c])]))}
+    ${field("Speciality", options("role", [["", "All specialities"], ...Object.keys(roles).map((r) => [r, r])]))}
+    ${field(
+      "Lineup eligibility",
+      options("eligibility", [
+        ["", "Any role"],
+        ["B", "Counts as batter"],
+        ["W", "Counts as bowler"],
+      ]),
+    )}
+    ${field("Fantasy team / availability", options("owner", [["all", "All players (available first)"], ["available", "Available only"], ["owned", "Owned players"], ...s.teams.map((t) => [t.id, `${managerNames[t.id - 1]} · ${t.name}`])]))}
+    ${field(
+      "Last completed Test",
+      options("lastTest", [
+        ["", "All players"],
+        ["played", "Played"],
+        ["not-played", "Did not play"],
+        ["unknown", "Unknown"],
+      ]),
+    )}
+    ${
+      !admin()
+        ? field(
+            "Shortlist",
+            options("shortlist", [
+              ["", "All players"],
+              ["yes", "My shortlist only"],
+            ]),
+          )
+        : ""
+    }
     ${field("Sort by", options("sort", [["name", "Name A–Z"], ["country", "Country, then name"], ["role", "Speciality, then name"], ["pick", "Draft pick order"], ...(!admin() ? [["priority", "My shortlist priority"]] : [])]))}
     <button type="button" class="secondary" id="draft-filter-reset">Reset filters</button>
   </div>`;
 }
 function lastTestNote(p) {
-  const status = lastTestStatus(s,p), record = s.lastTestXI?.[p.country];
-  return `${chip(status === 'played' ? 'Played last Test' : status === 'not-played' ? 'Did not play last Test' : 'Last Test unknown', status === 'played' ? 'good' : '')}${record ? ` <small>${e(record.date)} · ${e(record.match)}</small>` : ''}`;
+  const status = lastTestStatus(s, p),
+    record = s.lastTestXI?.[p.country];
+  return `${chip(status === "played" ? "Played last Test" : status === "not-played" ? "Did not play last Test" : "Last Test unknown", status === "played" ? "good" : "")}${record ? ` <small>${e(record.date)} · ${e(record.match)}</small>` : ""}`;
 }
 function shortlistView() {
-  if (admin()) return '';
+  if (admin()) return "";
   const list = (s.myShortlist || []).map(player).filter(Boolean);
-  const owners = s.owner ?? Object.fromEntries(s.draft.picks.map(p => [p.player,p.team]));
-  const closed = s.draft.status === 'complete';
-  return `<div class="card"><h2>My pre-draft shortlist (${list.length})</h2><p class="muted">Private to your manager account. Rank your targets before or during the draft. Nothing here reserves a player or makes an automatic pick.</p>${list.map((p,i) => `<div class="player ${owners[p.id] != null ? 'draft-player-owned' : ''}"><div><strong>${i+1}. ${e(p.name)}</strong><br><small>${e(p.country)} · ${e(p.role)}${owners[p.id] != null ? ' · Drafted by '+e(team(owners[p.id])?.name) : ' · Available'}</small></div><div class="row">${btn('↑',{type:'shortlist',player:p.id,move:-1},'secondary',closed || i===0)}${btn('↓',{type:'shortlist',player:p.id,move:1},'secondary',closed || i===list.length-1)}${btn('Remove',{type:'shortlist',player:p.id,selected:false},'secondary',closed)}</div></div>`).join('') || '<p class="muted">Use Shortlist beside any player below to start planning.</p>'}</div>`;
+  const owners =
+    s.owner ?? Object.fromEntries(s.draft.picks.map((p) => [p.player, p.team]));
+  const closed = s.draft.status === "complete";
+  return `<div class="card"><h2>My pre-draft shortlist (${list.length})</h2><p class="muted">Private to your manager account. Rank your targets before or during the draft. Nothing here reserves a player or makes an automatic pick.</p>${list.map((p, i) => `<div class="player ${owners[p.id] != null ? "draft-player-owned" : ""}"><div><strong>${i + 1}. ${e(p.name)}</strong><br><small>${e(p.country)} · ${e(p.role)}${owners[p.id] != null ? " · Drafted by " + e(team(owners[p.id])?.name) : " · Available"}</small></div><div class="row">${btn("↑", { type: "shortlist", player: p.id, move: -1 }, "secondary", closed || i === 0)}${btn("↓", { type: "shortlist", player: p.id, move: 1 }, "secondary", closed || i === list.length - 1)}${btn("Remove", { type: "shortlist", player: p.id, selected: false }, "secondary", closed)}</div></div>`).join("") || '<p class="muted">Use Shortlist beside any player below to start planning.</p>'}</div>`;
 }
 function draftResults() {
   const { rows, total, available } = draftPlayerRows(s, draftFilters);
   const next = order(s)[s.draft.picks.length];
   const force = admin() && forcePick;
-  return `<p class="muted draft-result-count" role="status">Showing ${rows.length} of ${total} players · ${available} available · ${total-available} owned</p>${rows.map(({player:p, owner, pick}) => {
-    const rank = (s.myShortlist || []).indexOf(p.id);
-    return `<div class="player draft-player${owner !== null ? " draft-player-owned" : ""}"><div><strong>${e(p.name)}</strong>${rank >= 0 ? ` ${chip('Shortlist #'+(rank+1))}` : ''}<br><small>${e(countries[p.country] || p.country)} · ${e(p.role)}</small><br>${lastTestNote(p)}${pick ? `<br><small>Draft pick ${pick}</small>` : ''}</div><div class="row draft-player-actions">${!admin() && s.draft.status !== 'complete' ? btn(rank >= 0 ? '★ Shortlisted' : '☆ Shortlist',{type:'shortlist',player:p.id,selected:rank < 0},'secondary') : ''}${owner !== null ? `<div class="draft-player-owner">${chip("Owned")}<br><small>${name(owner)}</small></div>` : btn("Draft", { type: "pick", team: next, player: p.id, ...(force ? { force: true } : {}) }, "secondary", s.draft.status !== "live" || !next || (!admin() && actor.team !== next))}</div></div>`;
-  }).join("") || '<p class="muted">No players match these filters. Reset filters or change your search.</p>'}`;
+  return `<p class="muted draft-result-count" role="status">Showing ${rows.length} of ${total} players · ${available} available · ${total - available} owned</p>${
+    rows
+      .map(({ player: p, owner, pick }) => {
+        const rank = (s.myShortlist || []).indexOf(p.id);
+        return `<div class="player draft-player${owner !== null ? " draft-player-owned" : ""}"><div><strong>${e(p.name)}</strong>${rank >= 0 ? ` ${chip("Shortlist #" + (rank + 1))}` : ""}<br><small>${e(countries[p.country] || p.country)} · ${e(p.role)}</small><br>${lastTestNote(p)}${pick ? `<br><small>Draft pick ${pick}</small>` : ""}</div><div class="row draft-player-actions">${!admin() && s.draft.status !== "complete" ? btn(rank >= 0 ? "★ Shortlisted" : "☆ Shortlist", { type: "shortlist", player: p.id, selected: rank < 0 }, "secondary") : ""}${owner !== null ? `<div class="draft-player-owner">${chip("Owned")}<br><small>${name(owner)}</small></div>` : btn("Draft", { type: "pick", team: next, player: p.id, ...(force ? { force: true } : {}) }, "secondary", s.draft.status !== "live" || !next || (!admin() && actor.team !== next))}</div></div>`;
+      })
+      .join("") ||
+    '<p class="muted">No players match these filters. Reset filters or change your search.</p>'
+  }`;
+}
+function patchDraft() {
+  const app = $("app"),
+    keep = app.querySelector(".draft-filter-grid")?.closest(".card"),
+    tpl = document.createElement("template");
+  tpl.innerHTML = draft();
+  const fresh = [...tpl.content.children],
+    live = [...app.children];
+  if (!keep || fresh.length !== live.length) return render();
+  fresh.forEach((node, i) => {
+    if (live[i] !== keep) return live[i].replaceWith(node);
+    const results = node.querySelector("#draft-results");
+    if (results) $("draft-results").replaceWith(results);
+  });
 }
 function refreshDraftResults() {
   const results = $("draft-results");
@@ -644,9 +694,11 @@ function previewSeries() {
   try {
     let raw = $("series-json").value;
     if (raw.length > 100000) throw Error("Series file too large");
-    let b = validateSeriesImport(s, JSON.parse(raw));
-    seriesPending = b;
-    out.innerHTML = `<h3>${e(b.title)}</h3><p>${b.players.length} new players; four pending Tests will be configured. Confirm roles and deadlines. Automatic fetches will remain disabled.</p>${table(
+    let parsed = JSON.parse(raw),
+      b = validateSeriesImport(s, parsed);
+    // send the file as reviewed; the server repeats the same validation
+    seriesPending = parsed;
+    out.innerHTML = `<h3>${e(b.title)}</h3><p>${b.players.length} new players${b.existing.length ? `; ${b.existing.length} players already in the pool will be kept unchanged` : ""}; four pending Tests will be configured. Confirm roles and deadlines. Automatic fetches will remain disabled.</p>${b.differences.length ? `<p class="chip warn">Your current classification is kept for: ${e(b.differences.join("; "))}</p>` : ""}${table(
       ["Test", "Start", "End", "Deadline (device time)", "Provider ID"],
       b.matches.map((m) => [
         e(m.name),
@@ -728,21 +780,31 @@ function weightsView() {
 // editing IDs or choosing four independent values that could contain duplicates.
 function draftOrderView() {
   const editable = s.draft.status === "setup";
-  const roundTwo = s.draft.mode === "snake" ? [...s.draft.order].reverse() : s.draft.order;
+  const roundTwo =
+    s.draft.mode === "snake" ? [...s.draft.order].reverse() : s.draft.order;
   const manager = (id) => managerNames[id - 1];
   return `<section class="draft-order-control" aria-labelledby="draft-order-title">
     <h3 id="draft-order-title">Draft order · first round</h3>
     <p class="muted">${editable ? "Drag managers into order, or use the up and down buttons. The top manager picks first. Save series settings to apply." : "Draft order is locked because the draft has started."}</p>
-    <ol id="draft-order-list" class="draft-order-list" data-editable="${editable}">${s.draft.order.map((id, i) => `<li class="draft-order-row" data-draft-team="${id}" draggable="${editable}">
+    <ol id="draft-order-list" class="draft-order-list" data-editable="${editable}">${s.draft.order
+      .map(
+        (
+          id,
+          i,
+        ) => `<li class="draft-order-row" data-draft-team="${id}" draggable="${editable}">
       <span class="draft-grip" aria-hidden="true">⋮⋮</span><span class="draft-position">${i + 1}</span>
       <span class="draft-manager"><strong><span class="teamdot" style="background:${e(team(id)?.color)}"></span>${e(manager(id))}</strong><small>${e(team(id)?.name)}</small></span>
       <span class="draft-order-buttons"><button type="button" class="secondary" data-draft-move="-1" aria-label="Move ${e(manager(id))} up" ${!editable || i === 0 ? "disabled" : ""}>↑</button><button type="button" class="secondary" data-draft-move="1" aria-label="Move ${e(manager(id))} down" ${!editable || i === s.draft.order.length - 1 ? "disabled" : ""}>↓</button></span>
-    </li>`).join("")}</ol>
+    </li>`,
+      )
+      .join("")}</ol>
     <p class="draft-round-preview" aria-live="polite" id="draft-round-preview">Round 2: ${roundTwo.map(manager).map(e).join(" → ")}</p>
   </section>`;
 }
 function readDraftOrder(root = document) {
-  return [...root.querySelectorAll("#draft-order-list > [data-draft-team]")].map((row) => Number(row.dataset.draftTeam));
+  return [
+    ...root.querySelectorAll("#draft-order-list > [data-draft-team]"),
+  ].map((row) => Number(row.dataset.draftTeam));
 }
 function refreshDraftOrder(list) {
   const rows = [...list.children];
@@ -750,17 +812,21 @@ function refreshDraftOrder(list) {
   rows.forEach((row, i) => {
     row.querySelector(".draft-position").textContent = i + 1;
     row.querySelector('[data-draft-move="-1"]').disabled = !editable || i === 0;
-    row.querySelector('[data-draft-move="1"]').disabled = !editable || i === rows.length - 1;
+    row.querySelector('[data-draft-move="1"]').disabled =
+      !editable || i === rows.length - 1;
   });
   const ids = readDraftOrder(list.closest("form"));
   const mode = list.closest("form").elements.mode.value;
   const roundTwo = mode === "snake" ? [...ids].reverse() : ids;
-  $("draft-round-preview").textContent = "Round 2: " + roundTwo.map((id) => managerNames[id - 1]).join(" → ");
+  $("draft-round-preview").textContent =
+    "Round 2: " + roundTwo.map((id) => managerNames[id - 1]).join(" → ");
 }
 let draggedDraftRow = null;
 function clearDraftDrag() {
   draggedDraftRow?.classList.remove("draft-dragging");
-  document.querySelectorAll(".draft-drop-target").forEach((row) => row.classList.remove("draft-drop-target"));
+  document
+    .querySelectorAll(".draft-drop-target")
+    .forEach((row) => row.classList.remove("draft-drop-target"));
   draggedDraftRow = null;
 }
 document.addEventListener("dragstart", (ev) => {
@@ -773,20 +839,33 @@ document.addEventListener("dragstart", (ev) => {
 });
 document.addEventListener("dragover", (ev) => {
   const row = ev.target.closest?.("[data-draft-team]");
-  if (!draggedDraftRow || !row || row.parentElement !== draggedDraftRow.parentElement) return;
+  if (
+    !draggedDraftRow ||
+    !row ||
+    row.parentElement !== draggedDraftRow.parentElement
+  )
+    return;
   ev.preventDefault();
   ev.dataTransfer.dropEffect = "move";
-  document.querySelectorAll(".draft-drop-target").forEach((r) => r.classList.remove("draft-drop-target"));
+  document
+    .querySelectorAll(".draft-drop-target")
+    .forEach((r) => r.classList.remove("draft-drop-target"));
   if (row !== draggedDraftRow) row.classList.add("draft-drop-target");
 });
 document.addEventListener("drop", (ev) => {
   const row = ev.target.closest?.("[data-draft-team]");
-  if (!draggedDraftRow || !row || row.parentElement !== draggedDraftRow.parentElement) return;
+  if (
+    !draggedDraftRow ||
+    !row ||
+    row.parentElement !== draggedDraftRow.parentElement
+  )
+    return;
   ev.preventDefault();
   const list = row.parentElement;
   if (row !== draggedDraftRow && list.dataset.editable === "true") {
     const rows = [...list.children];
-    if (rows.indexOf(draggedDraftRow) < rows.indexOf(row)) row.after(draggedDraftRow);
+    if (rows.indexOf(draggedDraftRow) < rows.indexOf(row))
+      row.after(draggedDraftRow);
     else row.before(draggedDraftRow);
     refreshDraftOrder(list);
   }
@@ -795,32 +874,35 @@ document.addEventListener("drop", (ev) => {
 document.addEventListener("dragend", clearDraftDrag);
 function lastTestAdminView() {
   const records = Object.values(s.lastTestXI || {});
-  return `<div class="card"><h2>Latest Test appearances</h2><p class="muted">Import the actual XI for each country's latest completed Test. This updates the draft badges only, not player records, ownership or scores. Players outside that XI are marked Did not play. Countries with no record are Unknown. Review the scorecard before saving.</p>${records.map(r=>`<p><strong>${e(countries[r.country])}</strong> · ${e(r.date)} · ${e(r.match)} · <a href="${e(r.source)}" target="_blank" rel="noopener noreferrer">Scorecard source</a></p>`).join('')}${form('lastTestXI', `<label>XI data file<input id="last-test-file" type="file" accept=".json,application/json"></label><label>XI records (JSON)<textarea name="records" id="last-test-json" rows="7" placeholder='[{"country":"AUS","date":"2026-10-27","match":"vs South Africa, Cape Town","source":"https://...","xi":["...11 actual names..."]}]' required></textarea></label>`, 'Save latest Test XIs')}</div>`;
+  return `<div class="card"><h2>Latest Test appearances</h2><p class="muted">Import the actual XI for each country's latest completed Test. This updates the draft badges only, not player records, ownership or scores. Players outside that XI are marked Did not play. Countries with no record are Unknown. Review the scorecard before saving.</p>${records.map((r) => `<p><strong>${e(countries[r.country])}</strong> · ${e(r.date)} · ${e(r.match)} · <a href="${e(r.source)}" target="_blank" rel="noopener noreferrer">Scorecard source</a></p>`).join("")}${form("lastTestXI", `<label>XI data file<input id="last-test-file" type="file" accept=".json,application/json"></label><label>XI records (JSON)<textarea name="records" id="last-test-json" rows="7" placeholder='[{"country":"AUS","date":"2026-10-27","match":"vs South Africa, Cape Town","source":"https://...","xi":["...11 actual names..."]}]' required></textarea></label>`, "Save latest Test XIs")}</div>`;
 }
 function adminView() {
-  return `<h1>Competition administration</h1><p class="muted">Configure the competition before opening the draft. Match details and scheduled updates are independently configurable.</p><div class="card"><h2>Series & draft</h2>${enableIf(form(
-    "settings",
-    `<div class="formgrid">${field("Series title", inp("title", s.title, "text", "required"))}${field(
-      "Squad size",
-      `<select name="squadSize">${opts(
-        [
-          [6, "6 players"],
-          [7, "7 players"],
-        ],
-        s.squadSize,
-      )}</select>`,
-    )}${field(
-      "Draft mode",
-      `<select name="mode">${opts(
-        [
-          ["snake", "Snake"],
-          ["standard", "Standard"],
-        ],
-        s.draft.mode,
-      )}</select>`,
-    )}</div>${draftOrderView()}<div class="formgrid">${s.teams.map((t) => field(e(managerNames[t.id - 1]) + " · team name", inp("name" + t.id, t.name, "text", "required"))).join("")}</div>`,
-    "Save series settings",
-  ), s.draft.status === "setup")}</div>${seriesImportView()}<div class="card"><h2>Player pool (${s.players.length})</h2>${form(
+  return `<h1>Competition administration</h1><p class="muted">Configure the competition before opening the draft. Match details and scheduled updates are independently configurable.</p><div class="card"><h2>Series & draft</h2>${enableIf(
+    form(
+      "settings",
+      `<div class="formgrid">${field("Series title", inp("title", s.title, "text", "required"))}${field(
+        "Squad size",
+        `<select name="squadSize">${opts(
+          [
+            [6, "6 players"],
+            [7, "7 players"],
+          ],
+          s.squadSize,
+        )}</select>`,
+      )}${field(
+        "Draft mode",
+        `<select name="mode">${opts(
+          [
+            ["snake", "Snake"],
+            ["standard", "Standard"],
+          ],
+          s.draft.mode,
+        )}</select>`,
+      )}</div>${draftOrderView()}<div class="formgrid">${s.teams.map((t) => field(e(managerNames[t.id - 1]) + " · team name", inp("name" + t.id, t.name, "text", "required"))).join("")}</div>`,
+      "Save series settings",
+    ),
+    s.draft.status === "setup",
+  )}</div>${seriesImportView()}<div class="card"><h2>Player pool (${s.players.length})</h2>${form(
     "player",
     `<div class="formgrid">${field("Name", inp("name", "", "text", "required"))}${field("Country", `<select name="country">${opts(Object.entries(countries), "AUS")}</select>`)}${field(
       "Role",
@@ -950,15 +1032,18 @@ document.addEventListener("click", (ev) => {
     return;
   }
   if (b.dataset.draftMove) {
-    const row = b.closest("[data-draft-team]"), list = row?.parentElement;
+    const row = b.closest("[data-draft-team]"),
+      list = row?.parentElement;
     if (!list || list.dataset.editable !== "true" || b.disabled) return;
     const direction = Number(b.dataset.draftMove);
-    const target = direction === -1 ? row.previousElementSibling : row.nextElementSibling;
+    const target =
+      direction === -1 ? row.previousElementSibling : row.nextElementSibling;
     if (!target) return;
     if (direction === -1) target.before(row);
     else target.after(row);
     refreshDraftOrder(list);
-    if (b.disabled) row.querySelector(`[data-draft-move="${-direction}"]`).focus();
+    if (b.disabled)
+      row.querySelector(`[data-draft-move="${-direction}"]`).focus();
     else b.focus();
     return;
   }
@@ -1086,8 +1171,14 @@ document.addEventListener("change", (ev) => {
   }
   if (el.id === "last-test-file") {
     const file = el.files?.[0];
-    if (file && file.size <= 100000) file.text().then(t => { if ($("last-test-json")) $("last-test-json").value = t; }).catch(()=>toast('Unable to read file',true));
-    else if (file) toast('File exceeds 100 KB',true);
+    if (file && file.size <= 100000)
+      file
+        .text()
+        .then((t) => {
+          if ($("last-test-json")) $("last-test-json").value = t;
+        })
+        .catch(() => toast("Unable to read file", true));
+    else if (file) toast("File exceeds 100 KB", true);
     return;
   }
   if (el.id === "series-file") {
@@ -1242,9 +1333,20 @@ document.addEventListener("submit", async (ev) => {
     let a = {};
     switch (type) {
       case "lastTestXI": {
-        const records = validateLastTestXI(JSON.parse(String(get('records'))));
-        if (!confirm('Save verified XIs? '+records.map(r=>`${r.country}: ${r.date} ${r.match} (${r.xi.length} players)`).join('; '))) return;
-        a = {type:'lastTestXI',records};
+        const records = validateLastTestXI(JSON.parse(String(get("records"))));
+        if (
+          !confirm(
+            "Save verified XIs? " +
+              records
+                .map(
+                  (r) =>
+                    `${r.country}: ${r.date} ${r.match} (${r.xi.length} players)`,
+                )
+                .join("; "),
+          )
+        )
+          return;
+        a = { type: "lastTestXI", records };
         break;
       }
       case "weights": {
@@ -1368,7 +1470,8 @@ else login();
 let lastPoll = 0;
 async function poll(force = false) {
   if (!s || demo || document.hidden || tab === "Admin") return;
-  if (document.activeElement?.tagName === "INPUT" && tab !== "Draft" && !force) return;
+  if (document.activeElement?.tagName === "INPUT" && tab !== "Draft" && !force)
+    return;
   if (
     !["Overview", "Draft", "Ladder", "My team", "Trades"].includes(tab) &&
     !force
@@ -1385,18 +1488,14 @@ async function poll(force = false) {
     if (j.version !== version) {
       s = j.state;
       version = j.version;
-      if (tab === "Draft") {
-        const focused = document.activeElement;
-        const id = focused?.id;
-        const restore = id === "search" || id?.startsWith("draft-filter-");
-        const start = id === "search" ? focused.selectionStart : null;
-        const end = id === "search" ? focused.selectionEnd : null;
-        render();
-        if (restore) {
-          const control = $(id);
-          control?.focus({preventScroll:true});
-          if (id === "search" && start !== null) control?.setSelectionRange(start,end);
-        }
+      if (
+        tab === "Draft" &&
+        document.activeElement?.closest?.(".draft-filter-grid")
+      ) {
+        // Someone picked while this manager is using the search or filters: update the
+        // board and results around the controls without replacing them, so a phone
+        // keyboard stays open and the cursor stays where it was.
+        patchDraft();
       } else if (document.activeElement?.tagName !== "INPUT") render();
     }
   } catch {}

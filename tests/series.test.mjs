@@ -67,11 +67,29 @@ test("provider search and setup preview via mocked API, including dates and IDs"
   assert.equal(s.title, "England v India");
   assert.equal(s.matches[0].name, "Test 1 – Venue 0");
   assert.equal(s.teams[0].name, initial().teams[0].name);
-  assert.throws(
-    () => apply(s, { role: "admin" }, { type: "importSeries", bundle: b }),
-    /duplicate/,
-  );
+  // v0.2.12: re-importing the same file adds no duplicates; existing players are kept
+  apply(s, { role: "admin" }, { type: "importSeries", bundle: b });
   assert.equal(s.players.length, 2);
+  assert.match(
+    s.activity[0].message,
+    /0 new players \(2 already in the pool kept unchanged\)/,
+  );
+  // a changed classification in the file does not overwrite the administrator's
+  let changed = structuredClone(b);
+  changed.players[0].role =
+    changed.players[0].role === "Bowler" ? "Batter" : "Bowler";
+  let preview = validateSeriesImport(s, changed);
+  assert.equal(preview.players.length, 0);
+  assert.equal(preview.differences.length, 1);
+  apply(s, { role: "admin" }, { type: "importSeries", bundle: changed });
+  assert.notEqual(s.players[0].role, changed.players[0].role);
+  // duplicates within the file itself are still rejected
+  let dup = structuredClone(b);
+  dup.players.push(
+    { ...dup.players[0], name: "Brand New" },
+    { ...dup.players[0], name: "Brand New" },
+  );
+  assert.throws(() => validateSeriesImport(s, dup), /duplicate/);
 });
 test("invalid dates, overlapping dates, duplicate match IDs and locked imports are rejected", async () => {
   let { bundle } = await loadSeriesSetup(uid(9), "test", mock);

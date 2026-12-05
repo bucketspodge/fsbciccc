@@ -506,11 +506,25 @@ export function validateSeriesImport(s, b) {
   );
   assert(b && b.format === "fsbciccc-series-v1", "Unsupported series file");
   const title = text(b.title);
-  const players =
-    Array.isArray(b.players) && b.players.length
-      ? validatePlayerImport(s, b.players)
-      : [];
   assert(Array.isArray(b.players), "Missing player list");
+  // Players already in the pool (same name and country) are kept as they are, so the
+  // series file can still set up the Tests after a separate player import. Any
+  // classification you have changed is kept and listed for review.
+  const pool = new Map(s.players.map((p) => [importKey(p), p]));
+  const fresh = [],
+    existing = [],
+    differences = [];
+  b.players.forEach((row, i) => {
+    let p = importRecord(row, i + 1),
+      have = pool.get(importKey(p));
+    if (!have) return fresh.push(row);
+    existing.push(have.name);
+    if (have.role !== p.role)
+      differences.push(
+        `${have.name}: keeping ${have.role} (file says ${p.role})`,
+      );
+  });
+  const players = fresh.length ? validatePlayerImport(s, fresh) : [];
   assert(
     Array.isArray(b.matches) && b.matches.length === 4,
     "Exactly four Tests required in this release",
@@ -561,7 +575,14 @@ export function validateSeriesImport(s, b) {
       auto: false,
     };
   });
-  return { format: "fsbciccc-series-v1", title, players, matches };
+  return {
+    format: "fsbciccc-series-v1",
+    title,
+    players,
+    matches,
+    existing,
+    differences,
+  };
 }
 // Checks a downloaded backup before it may replace the live competition.
 export function validateBackup(b) {
@@ -621,14 +642,25 @@ export function validateBackup(b) {
     ids.add(p.id);
   }
   if (x.lastTestXI !== undefined) {
-    bad(isObj(x.lastTestXI), 'last Test XI records');
+    bad(isObj(x.lastTestXI), "last Test XI records");
     const rows = Object.values(x.lastTestXI);
     if (rows.length) validateLastTestXI(rows);
-    bad(Object.entries(x.lastTestXI).every(([k,r]) => k === r.country), 'last Test XI country keys');
+    bad(
+      Object.entries(x.lastTestXI).every(([k, r]) => k === r.country),
+      "last Test XI country keys",
+    );
   }
   if (x.shortlists !== undefined) {
-    bad(isObj(x.shortlists), 'shortlists');
-    for (const [k,list] of Object.entries(x.shortlists)) bad(['1','2','3','4'].includes(k) && Array.isArray(list) && list.length <= ids.size && new Set(list).size === list.length && list.every(id => ids.has(id)), 'shortlist entries');
+    bad(isObj(x.shortlists), "shortlists");
+    for (const [k, list] of Object.entries(x.shortlists))
+      bad(
+        ["1", "2", "3", "4"].includes(k) &&
+          Array.isArray(list) &&
+          list.length <= ids.size &&
+          new Set(list).size === list.length &&
+          list.every((id) => ids.has(id)),
+        "shortlist entries",
+      );
   }
   let d = x.draft;
   bad(
@@ -887,26 +919,62 @@ function returnLoans(s, which, now) {
   return n;
 }
 // A country's latest completed Test XI, not the player's own last appearance.
-const xiKey = (name) => name.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]/g, '').replace(/^matthew(?=renshaw$)/, 'matt');
+const xiKey = (name) =>
+  name
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "")
+    .replace(/^matthew(?=renshaw$)/, "matt");
 export function lastTestStatus(s, p) {
   const x = s.lastTestXI?.[p.country];
-  if (!x) return 'unknown';
-  return x.xi.some(n => xiKey(n) === xiKey(p.name)) ? 'played' : 'not-played';
+  if (!x) return "unknown";
+  return x.xi.some((n) => xiKey(n) === xiKey(p.name)) ? "played" : "not-played";
 }
 export function validateLastTestXI(rows, now = Date.now()) {
-  assert(Array.isArray(rows) && rows.length > 0 && rows.length <= Object.keys(countries).length, 'Supply one or more country XI records');
+  assert(
+    Array.isArray(rows) &&
+      rows.length > 0 &&
+      rows.length <= Object.keys(countries).length,
+    "Supply one or more country XI records",
+  );
   const seen = new Set();
-  return rows.map(r => {
-    assert(r && Object.hasOwn(countries,r.country) && !seen.has(r.country), 'Invalid or duplicate country');
+  return rows.map((r) => {
+    assert(
+      r && Object.hasOwn(countries, r.country) && !seen.has(r.country),
+      "Invalid or duplicate country",
+    );
     seen.add(r.country);
-    assert(typeof r.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.date) && Number.isFinite(Date.parse(r.date)) && new Date(r.date).toISOString().slice(0,10) === r.date && Date.parse(r.date) <= now, 'Invalid completed Test date');
-    assert(Array.isArray(r.xi) && r.xi.length === 11, 'Enter exactly eleven players from the actual playing XI');
-    const xi = r.xi.map(n => text(n));
-    assert(xi.every(n => xiKey(n)) && new Set(xi.map(xiKey)).size === 11, 'Duplicate or invalid XI player');
+    assert(
+      typeof r.date === "string" &&
+        /^\d{4}-\d{2}-\d{2}$/.test(r.date) &&
+        Number.isFinite(Date.parse(r.date)) &&
+        new Date(r.date).toISOString().slice(0, 10) === r.date &&
+        Date.parse(r.date) <= now,
+      "Invalid completed Test date",
+    );
+    assert(
+      Array.isArray(r.xi) && r.xi.length === 11,
+      "Enter exactly eleven players from the actual playing XI",
+    );
+    const xi = r.xi.map((n) => text(n));
+    assert(
+      xi.every((n) => xiKey(n)) && new Set(xi.map(xiKey)).size === 11,
+      "Duplicate or invalid XI player",
+    );
     const source = text(r.source, 500);
-    let url; try { url = new URL(source); } catch {}
-    assert(url?.protocol === 'https:', 'Provide a HTTPS scorecard source');
-    return {country:r.country, date:r.date, match:text(r.match,150), source, xi};
+    let url;
+    try {
+      url = new URL(source);
+    } catch {}
+    assert(url?.protocol === "https:", "Provide a HTTPS scorecard source");
+    return {
+      country: r.country,
+      date: r.date,
+      match: text(r.match, 150),
+      source,
+      xi,
+    };
   });
 }
 export function apply(s, actor, a, now = Date.now()) {
@@ -934,20 +1002,25 @@ export function apply(s, actor, a, now = Date.now()) {
   let msg = "";
   switch (a.type) {
     case "shortlist": {
-      assert(actor.role === 'manager' && s.teams.some(t => t.id === actor.team), 'Manager account required');
-      assert(s.draft.status !== 'complete', 'Draft is complete');
+      assert(
+        actor.role === "manager" && s.teams.some((t) => t.id === actor.team),
+        "Manager account required",
+      );
+      assert(s.draft.status !== "complete", "Draft is complete");
       const p = player();
       s.shortlists ??= {};
-      const list = (s.shortlists[actor.team] ?? []).filter(id => s.players.some(p => p.id === id));
+      const list = (s.shortlists[actor.team] ?? []).filter((id) =>
+        s.players.some((p) => p.id === id),
+      );
       const i = list.indexOf(p.id);
       if (a.move === -1 || a.move === 1) {
-        assert(i >= 0, 'Player is not shortlisted');
+        assert(i >= 0, "Player is not shortlisted");
         const j = i + a.move;
-        if (j >= 0 && j < list.length) [list[i],list[j]] = [list[j],list[i]];
+        if (j >= 0 && j < list.length) [list[i], list[j]] = [list[j], list[i]];
       } else {
-        assert(typeof a.selected === 'boolean', 'Choose whether to shortlist');
+        assert(typeof a.selected === "boolean", "Choose whether to shortlist");
         if (a.selected && i < 0) list.push(p.id);
-        if (!a.selected && i >= 0) list.splice(i,1);
+        if (!a.selected && i >= 0) list.splice(i, 1);
       }
       s.shortlists[actor.team] = list;
       // Never record private choices in the public activity feed.
@@ -958,10 +1031,13 @@ export function apply(s, actor, a, now = Date.now()) {
       const rows = validateLastTestXI(a.records, now);
       s.lastTestXI ??= {};
       for (const r of rows) {
-        assert(!s.lastTestXI[r.country] || r.date >= s.lastTestXI[r.country].date, 'Cannot replace a newer Test XI with older data');
+        assert(
+          !s.lastTestXI[r.country] || r.date >= s.lastTestXI[r.country].date,
+          "Cannot replace a newer Test XI with older data",
+        );
       }
       for (const r of rows) s.lastTestXI[r.country] = r;
-      msg = 'Updated latest completed Test XIs';
+      msg = "Updated latest completed Test XIs";
       break;
     }
     case "weights": {
@@ -1045,7 +1121,7 @@ export function apply(s, actor, a, now = Date.now()) {
         ...b.players.map((p) => ({ id: crypto.randomUUID(), ...p })),
       );
       s.matches.forEach((m, i) => Object.assign(m, b.matches[i]));
-      msg = `Imported four Tests and ${b.players.length} players`;
+      msg = `Imported four Tests and ${b.players.length} new players${b.existing.length ? ` (${b.existing.length} already in the pool kept unchanged)` : ""}`;
       break;
     }
     case "importPlayers": {
@@ -1060,7 +1136,8 @@ export function apply(s, actor, a, now = Date.now()) {
       assert(s.draft.status === "setup", "Player pool locked");
       let p = player();
       s.players = s.players.filter((x) => x.id !== p.id);
-      for (const t of Object.keys(s.shortlists || {})) s.shortlists[t] = s.shortlists[t].filter(id => id !== p.id);
+      for (const t of Object.keys(s.shortlists || {}))
+        s.shortlists[t] = s.shortlists[t].filter((id) => id !== p.id);
       msg = `Removed ${p.name}`;
       break;
     }
@@ -1561,7 +1638,12 @@ export function apply(s, actor, a, now = Date.now()) {
 }
 export function visible(s, actor, now = Date.now()) {
   let v = structuredClone(s);
-  v.myShortlist = actor.role === 'manager' ? (v.shortlists?.[actor.team] || []).filter(id => v.players.some(p => p.id === id)) : [];
+  v.myShortlist =
+    actor.role === "manager"
+      ? (v.shortlists?.[actor.team] || []).filter((id) =>
+          v.players.some((p) => p.id === id),
+        )
+      : [];
   delete v.shortlists;
   expireOffers(v, now);
   if (actor.role !== "admin" && v.trades)
