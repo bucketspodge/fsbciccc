@@ -1,47 +1,71 @@
-# FSBCICCC v0.2 — invite-only accounts
+# FSBCICCC v0.2.8 — complete application source
 
-A mobile-friendly browser application with a server-side rules engine. This is a first build, not an already deployed website. The example data in demo mode is **not an official 2026–27 squad**. Production starts with an empty player pool and unconfirmed Test dates, so an administrator must enter the confirmed players, dates, deadlines and CricAPI match IDs. Historical results and ladders are copied from the two uploaded Excel exports; the historic per-player records are not yet migrated.
+v0.2.4 fixed the launch issues found in the independent review; v0.2.5 added the follow-up fixes from the second review; v0.2.6 added swaps with undrafted players, trades and one-Test trades; v0.2.7 added trade offer expiry; v0.2.8 allows players to be added after the draft. See ../CHANGES-v0.2.8.md, ../CHANGES-v0.2.7.md, ../CHANGES-v0.2.6.md, ../CHANGES-v0.2.5.md and ../CHANGES-v0.2.4.md for every change and the upgrade steps for the existing site.
 
-## Try it locally (Windows, macOS or Linux)
+A small invite-only fantasy Test cricket application for four managers. Plain HTML, CSS and JavaScript frontend; JavaScript ES modules in a Cloudflare Worker; D1 (SQLite) database. No React, Supabase, build bundler, external client CDN or Google Apps Script runtime dependency. All source files required to run this release are in this directory. See ../START-HERE.md and ../review/REVIEW-BRIEF.md for context.
 
-Install Node.js 22 or newer. Extract the ZIP and run from its root:
+## Local review (Windows/macOS/Linux)
 
-```
+Node.js 22 or later, with built-in node:sqlite support. From this directory:
+
+```sh
 npm test
 npm run local
 ```
 
-Open http://127.0.0.1:8787 in a browser. Local admin password: `local-admin-demo-password`; generate a manager invitation in Admin to activate a team. These passwords are intentionally local-only and must never be used for public deployment. Local data is stored in `local.sqlite`. The local runner does not invoke scheduled fetches. Visit http://127.0.0.1:8787/?demo for a separate illustrative, local-browser-only sandbox, with example players and no API calls.
+Open http://127.0.0.1:8787. Local administrator password: `local-admin-demo-password`. Invite a manager from Admin and redeem the invitation in a different browser session. Local SQLite is created as `local.sqlite`. The runner binds loopback, uses deliberately non-production demo secrets, and does not run scheduled events. `?demo` is a separate browser-only demonstration with fictional/example player data and no provider calls. Do not use its data as the official squad. To test Wrangler's emulator or deploy, install dev dependencies with `npm install` (internet and npm required). Wrangler is pinned to an exact version and `package-lock.json` is included, so `npm ci` reproduces the tested tooling.
 
-## Deploy for external access (Cloudflare Worker + D1)
+## Files
 
-The starter uses one Cloudflare Worker and D1 database rather than the originally proposed React/Supabase combination. It is dependency-light and needs only one hosting provider. The Cloudflare deployment has not been executed or verified in a live account.
+- `public/_headers`: security headers (Content Security Policy and others) for the static pages.
+- `public/index.html`, `style.css`, `app.js`: application shell, presentation and UI, including account registration, draft, selection, scoring, archive and admin controls.
+- `public/engine.js`: rules shared with the browser for preview/calculations; currently identical to `src/engine.mjs`, which is authoritative on the server.
+- `public/archive.json`, `src/archive.mjs`: static historical data from the two recent series; only the public JSON is currently loaded by the UI. No older series or per-player historical migration implemented.
+- `src/engine.mjs`: state initialization, roles, rules, state actions, schedule and import validation, visibility.
+- `src/provider.mjs`: CricketData/CricAPI adapter, scheduled fetch eligibility, setup search and scorecard review parsing.
+- `src/worker.mjs`: API endpoints, authentication, rate limiting, database state persistence and scheduler.
+- `schema.sql`: three D1 tables, safe CREATE TABLE IF NOT EXISTS; no deletion of existing data.
+- `local.mjs`: loopback test server and SQLite adapter for the Worker handler.
+- `tests/`: 46 automated Node tests across engine, accounts, series import, the v0.2.4/v0.2.5 fixes and trades (`v024.test.mjs`, `v025.test.mjs`, `trades.test.mjs`).
+- `wrangler.toml`: original deploy template; placeholder D1 ID; compare with production settings before deploying.
+- `.gitignore`, `package.json`: excludes local secrets/databases and declares Wrangler development tooling.
 
-1. Create a Cloudflare account; install Node.js and run `npm install` then `npx wrangler login`.
-2. Create a database: `npx wrangler d1 create fsbciccc`. Copy the returned database ID into `wrangler.toml` in place of `REPLACE_WITH_D1_DATABASE_ID`.
-3. Initialise the database: `npx wrangler d1 execute fsbciccc --remote --file schema.sql`.
-4. Configure a high-entropy administrator password (16 characters minimum) and session secret (32 characters minimum). Run `npx wrangler secret put ADMIN_PASSWORD` and `npx wrangler secret put SESSION_SECRET`. Do not commit secrets. Activate manager accounts using the Admin invitation panel.
-5. OPTIONAL: Regenerate the previously exposed CricAPI key in the provider account, check access and permitted usage for the Fantasy Scorecard endpoint, and run `npx wrangler secret put CRICAPI_KEY`. Never paste the old key into this project.
-6. Run `npm run deploy` and use the URL Wrangler reports. Configure Cloudflare login rate limiting and review security before sharing the URL. Test with separate manager sessions and a real scorecard, then share the invitation links privately. Free-tier availability and limits depend on the account and current provider plans.
-7. In Admin set competition title, team names, draft order and squad size. Enter official player pool and Test details. Verify player roles and make sure at least 24 draftable players are available. Open the draft, then select lineups. The administrator must explicitly open and finalise each Test.
+## Fresh Cloudflare deployment (not required for independent review)
 
-## Scoring and schedule
+Create a private GitHub repository with the contents of `application/` at the root, not the entire review archive. Use Cloudflare Workers & Pages, not static Pages. Create D1 database `fsbciccc`, replace `REPLACE_WITH_D1_DATABASE_ID` in `wrangler.toml` with your own database ID, and run schema.sql against that database (D1 console or Wrangler). Keep `workers_dev = true` and `preview_urls = false` as top-level TOML settings if using a workers.dev production URL. Review `../review/wrangler-production.example.toml` for the intended shape.
 
-Default schedule: 13:00 and 18:30 **Australia/Melbourne** local time. A third time is optional. The worker cron checks every 15 minutes, makes at most one scheduled fetch attempt per enabled Test/slot/day, only within the configured dates, and does not fetch after finalisation. This is two requests per day per active Test by default, plus any administrator-initiated refreshes. A failed fetch preserves previous published scores and any prior staged import. A successful fetch stages the latest snapshot for review. A validated import is published by the administrator; the automatic importer deliberately does not publish on its own in v0.1. Manual entries (including zero) are preserved unless their override is explicitly removed. Warnings on unmapped players, uncertain run-outs or wicket mismatches block publishing the snapshot; discard it and use manual scoring until the adapter is validated. The real provider schema and availability have not been live tested. The imported innings refer to the player's batting or fielding/bowling innings by innings number, as in the old sheet.
+Create **production Runtime variables and secrets**, not Builds variables:
 
-## Implemented rules and known limits
+| Secret | Requirement |
+|---|---|
+| ADMIN_PASSWORD | random password 16–256 characters |
+| SESSION_SECRET | random signing secret at least 32 characters, 64 recommended |
+| PASSWORD_PEPPER | recommended: separate random secret at least 32 characters, used only for stored passwords and invitations. Lets you rotate SESSION_SECRET later without breaking manager passwords. Never change it once set. |
+| CRICAPI_KEY | optional, valid regenerated CricketData key with required endpoint access |
 
-- Four fantasy teams; six-player squads by default (seven optional); snake or standard draft; four active players; at least two batting-eligible and one bowling-eligible. All-rounder is eligible for either, role-specific all-rounder and keeper use their nominated role. This is a proposed policy, to confirm.
-- Three round-robin Tests, fourth Test grand final 1 v 2 plus third-place playoff 3 v 4. Win 2, draw 1, loss 0. Percentage breaks ladder ties; equal percentage uses team ID provisionally, zero against with positive for is infinity. Finals tie policy still needs agreement. Historical different finals formats preserved in archive results.
-- Draft ownership, turn order, selection deadlines and permissions enforced server-side; version-checked database updates protect against concurrent writes. Draft eligibility checks individual team's ability to assemble a legal lineup; global scarcity and real availability remain admin responsibilities.
-- No trades, post-draft replacements, full historical player statistics, notifications, custom logos, separate multiple live series, CSV upload, password reset UI, or configurable scoring weights yet. No automatic cricket XI detection or zero-versus-did-not-play flag yet. The score centre requires explicit values for selected players before finalisation. No reopen-final action in this version.
-- Five role-based accounts: administrator secret plus four invited managers. Manager passwords use salted PBKDF2-SHA256 (100,000 iterations) with a server-side pepper. Invitations expire after 48 hours, can only be redeemed once, and replacement invitations reset credentials on redemption. Account-specific fixed-window throttling limits attempts but can be abused to temporarily lock out accounts. Add edge rate limiting before sharing. Rotating SESSION_SECRET requires issuing fresh manager invitations. Test hashing against the Workers Free CPU limit in production before sharing. The demo has no security and never calls the provider.
+Save/deploy runtime variables as Secret. Do not commit them. No TEAM1–TEAM4_PASSWORD secrets are used. Connect repository main branch to the Worker, root `/`, blank build command, deploy `npx wrangler deploy`, preview builds off. Or from a terminal: `npm install`, `npx wrangler login`, `npx wrangler d1 create fsbciccc`, configure database ID, `npx wrangler d1 execute fsbciccc --remote --file schema.sql`, set runtime secrets via `npx wrangler secret put NAME`, then `npm run deploy`. Verify target database/account before commands.
 
-## Verification
+### Existing deployment
 
-`npm test` covers scoring, draft order, ownership, manager permissions, legal lineups and deadlines, completed-match ladder/zero draw, finals, manual overrides, provider classification and Melbourne-time scheduling. The local server uses SQLite to exercise the same Worker handler; it does not simulate Cloudflare's production infrastructure or scheduler. Do not treat the prototype as a production security audit.
+User has already deployed on Cloudflare, connected GitHub and D1, and confirmed administrator login after moving secrets from Builds to production Runtime variables. Do not overwrite `wrangler.toml` with the placeholder. Do not re-create or reset the database. The incremental v0.2.3 ZIP in reference/previous-releases is intended for the existing v0.2.1 install (the prior v0.2 account schema must already exist). This full review bundle is not a production database backup. Never upload reference workbooks, release archives or review documentation into `public/`.
 
-## Upgrade an existing v0.1 deployment
+## Operational workflow
 
-Execute the two CREATE TABLE statements for manager_accounts and login_limits in schema.sql using the existing D1 console. Do not delete the competition table. Upload public/app.js, src/worker.mjs, schema.sql, tests/accounts.test.mjs and README.md to the same GitHub paths, leaving wrangler.toml unchanged. Once Cloudflare deploys, sign in as administrator and test creating, redeeming and replacing a manager invitation in a private browser. No TEAM passwords are needed.
+1. Admin: set series title, 4 team names, 6 or 7 squad size, draft order (IDs 1–4), snake mode by default.
+2. Admin: import a JSON series setup, paste CSV/TSV player rows or upload CSV. Preview, validate and save. Alternatively search CricAPI, load provider series, review first-Test squad and dates, and import. Review the supplied data's role choices and deadlines. Series import appends validated players rather than clearing the pool. Individual players and bulk imports can also be added after the draft starts (for example late squad call-ups); they join as undrafted players that managers can sign with a swap. Removing players is only possible before the draft. Do not import the CSV as well as the complete JSON.
+3. Admin: change scoring weights if needed before any Test is opened; integer values 0–1000, all 7 required. The server locks weights after first open; static historic results remain unchanged.
+4. Admin: set Test dates, selection deadlines, optional provider match IDs and fetch enablement. Dates/deadlines are not verified by the application against official schedules. Enable API only after confirming access and match IDs.
+5. Admin: issue a unique 48-hour invitation per manager, share privately. Managers choose their own 16–256-character passwords. Test account permissions, invite reuse and reset behaviour before inviting real users.
+6. Start draft. Managers pick in turn; admin may pick for the current team, pause/resume, undo last pick prior to lineup submission. Ownership and valid squad feasibility are enforced on server. After draft, managers select 4 owned players before each deadline (2 batting, 1 bowling, 1 flexible).
+7. Managers' lineups lock at the deadline. Until the Test is opened, the administrator can still enter or change any team's lineup (logged in the activity feed). When a Test opens, a team with no lineup automatically keeps its most recent previous lineup; for Test 1 there is none, so the administrator must enter it. Enter 14 stats per player (7 per innings), or retrieve and review the scorecard. Fields changed manually are protected from later API publishes; other fields keep updating. A staged import with warnings can be published as "clean records": flagged players (for example run-out fielders or a bowler whose wicket count does not reconcile) are left unchanged for manual entry; players outside the pool and substitute fielders are ignored. Structural scorecard problems still block publishing. Flagged players stay listed under "Flagged players to review" until their statistics are corrected, confirmed by the administrator, or updated by a later clean import; a Test cannot be finalised while a selected player is still flagged. Finalise only after stats for every selected player are confirmed. A finalised Test can be reopened for corrections; regular-season Tests cannot be reopened once the finals Test has opened.
+8. Regular ladder counts only finalised first 3 Tests. Grand final and 3rd-place playoff are seeded from that ladder and frozen when Test 4 opens. Historical archive is read-only.
+9. Trades tab (after the draft): managers swap a squad player for an undrafted player, and propose trades to other teams (uneven allowed, one-Test option). The receiving manager accepts or declines. The proposer chooses when the offer expires: 24 hours, 48 hours, or the next selection deadline (never later than that deadline). Swaps and trades are closed from each Test's selection deadline until that Test is finalised. One-Test trades return automatically when that Test is finalised; loaned players can only be selected for that Test and cannot be released or traded on. Every squad must still be able to field a legal four. Points stay with the team that selected the player in each Test. The administrator can act for any team, record an agreed trade directly, reverse a permanent trade, or end a one-Test trade early.
+10. Admin → Backup and restore: download a backup after the draft and after each Test. Restore replaces the competition state after checking teams, players, draft picks, lineups, statistics and settings for consistency; manager accounts and passwords are not part of the backup.
 
+## Scheduling and secrets
+
+Default times 13:00 and 18:30 Australia/Melbourne; optional third slot. Each Test can override the default with its own two or three times (Admin → Test configuration), for example 17:00 and 21:30 for Perth, so that one update falls after stumps. Worker cron every 15 minutes checks whether a slot is due, not a fetch every 15 minutes. Each enabled, date-eligible, non-final Test gets at most one scheduled attempt per slot/day, with manual refresh extra. A slot stays eligible for 30 minutes, so one missed cron run is caught by the next, and a failed attempt is retried once. Scores are staged, not auto-published. Provider failure preserves published scores. Scorecard warnings no longer block the whole publish; see step 7. A scheduled failure for one Test no longer stops other due Tests. Use manual scoring when provider is unavailable. No real provider response tested in this package.
+
+## Verification and remaining risks
+
+The included source passed 46 local automated tests and a phone-sized browser smoke test, and actual supplied JSON/CSV parsed successfully. No live browser, Cloudflare CPU, API subscription, multi-manager load or security penetration test has been performed as part of this review packaging. Known security and usability issues are documented in ../review/REVIEW-BRIEF.md, Items fixed in v0.2.4 are listed in ../CHANGES-v0.2.4.md; lack of player replacements remains. Do not consider this production security certification.

@@ -1,59 +1,1522 @@
-export const labels=['Runs','Unassisted wickets','Assisted wickets','Catches','Stumpings','Unassisted run-outs','Assisted run-outs'];
-export const roles={'Batter':['B'],'Bowler':['W'],'All-rounder':['B','W'],'All-rounder / Batter':['B'],'All-rounder / Bowler':['W'],'Wicket-keeper / Batter':['B']};
-export const empty=()=>Array(14).fill(0);
-export const score=(stats,weights)=> (stats||empty()).reduce((a,n,i)=>a+n*weights[i%7],0);
-export const nowISO=()=>new Date().toISOString();
-const assert=(condition,message)=>{if(!condition)throw new Error(message)};
-const text=(x,max=100)=>{assert(typeof x==='string'&&x.trim()&&x.trim().length<=max,'Invalid text');return x.trim()};
-export function initial(){return {title:'Australia v New Zealand · 2026–27',teams:['Johto Test Team','RULE BRITANNIA CC','The Negative Nancies','Sportsbet Scorpions'].map((name,i)=>({id:i+1,name,color:['#4177cf','#dc812c','#d6a927','#d54c49'][i]})),weights:[1,20,15,5,5,10,5],squadSize:6,players:[],draft:{status:'setup',order:[1,2,3,4],mode:'snake',picks:[]},matches:Array.from({length:4},(_,i)=>({id:i+1,name:`Test ${i+1}`,start:'',end:'',deadline:'',apiId:'',auto:false,status:'pending',lineups:{},stats:{},overrides:{},review:null,lastUpdate:null,attempts:{}})),slots:['13:00','18:30'],activity:[]}}
-export function order(s){return Array.from({length:s.squadSize},(_,i)=>s.draft.mode==='snake'&&i%2?[...s.draft.order].reverse():s.draft.order).flat()}
-export const squad=(s,t)=>s.draft.picks.filter(p=>p.team===t).map(p=>s.players.find(x=>x.id===p.player)).filter(Boolean);
-export function legal(s,ids){if(!Array.isArray(ids)||ids.length!==4||new Set(ids).size!==4)return false;let p=ids.map(id=>s.players.find(x=>x.id===id));if(p.some(x=>!x))return false;for(let mask=0;mask<16;mask++){let b=0,w=0,ok=true;for(let i=0;i<4;i++){let r=mask&(1<<i)?'B':'W';if(!roles[p[i].role]?.includes(r)){ok=false;break}r==='B'?b++:w++}if(ok&&b>=2&&w>=1)return true}return false}
-function canComplete(s,team,chosen){let pool=s.players.filter(p=>!s.draft.picks.some(x=>x.player===p.id)&&p.id!==chosen).map(p=>p.id);let ids=[...squad(s,team).map(p=>p.id),chosen];let slots=s.squadSize-ids.length;if(slots<0)return false;let all=[...ids,...pool];for(let a=0;a<all.length;a++)for(let b=a+1;b<all.length;b++)for(let c=b+1;c<all.length;c++)for(let d=c+1;d<all.length;d++){let x=[all[a],all[b],all[c],all[d]];if(x.filter(id=>!ids.includes(id)).length<=slots&&legal(s,x))return true}return false}
-export const locked=(m,now=Date.now())=>m.status!=='pending'||(m.deadline&&Date.parse(m.deadline)<=now);
-export const teamScore=(s,m,t)=>(m.lineups[t]||[]).reduce((sum,id)=>sum+score(m.stats[id],s.weights),0);
-export function ladder(s){let rows=s.teams.map(t=>({...t,w:0,l:0,d:0,for:0,against:0,points:0,pct:0}));for(let m of s.matches.slice(0,3)){if(m.status!=='final')continue;for(let [a,b] of fixtures(s,m.id)){let x=rows.find(t=>t.id===a),y=rows.find(t=>t.id===b),u=teamScore(s,m,a),v=teamScore(s,m,b);x.for+=u;x.against+=v;y.for+=v;y.against+=u;if(u>v){x.w++;y.l++}else if(v>u){y.w++;x.l++}else{x.d++;y.d++}}}for(let r of rows){r.points=2*r.w+r.d;r.pct=r.against?100*r.for/r.against:r.for?Infinity:0}return rows.sort((a,b)=>b.points-a.points||(b.pct===a.pct?0:b.pct>a.pct?1:-1)||a.id-b.id)}
-export function fixtures(s,id){if(id===1)return [[1,2],[3,4]];if(id===2)return [[1,3],[2,4]];if(id===3)return [[1,4],[2,3]];if(!s.matches.slice(0,3).every(m=>m.status==='final'))return [];let r=ladder(s);return [[r[0].id,r[1].id],[r[2].id,r[3].id]]}
-const validStats=a=>Array.isArray(a)&&a.length===14&&a.every(n=>Number.isSafeInteger(n)&&n>=0&&n<=2000);
-// Spreadsheet import accepts headerless or ordered header CSV/TSV. Each record is one line.
-const importKey=p=>`${p.country}:${p.name.trim().replace(/\s+/g,' ').toLowerCase()}`;
-export const countries={AUS:'Australia',NZ:'New Zealand',ENG:'England',IND:'India',PAK:'Pakistan',SA:'South Africa',SL:'Sri Lanka',WI:'West Indies',BAN:'Bangladesh',ZIM:'Zimbabwe',AFG:'Afghanistan',IRE:'Ireland'};
-const countryAliases=Object.fromEntries([...Object.entries(countries).flatMap(([k,v])=>[[k.toLowerCase(),k],[v.toLowerCase(),k]]),['nzl','NZ'],['rsa','SA'],['zim','ZIM'],['bd','BAN']]);
-export const countryCode=v=>Object.hasOwn(countryAliases,String(v??'').trim().toLowerCase())?countryAliases[String(v??'').trim().toLowerCase()]:null;
-const roleAliases={'bat':'Batter','batter':'Batter','batsman':'Batter','bowler':'Bowler','bowl':'Bowler','allrounder':'All-rounder','allrounder/batter':'All-rounder / Batter','allrounder/bat':'All-rounder / Batter','allrounder/bowler':'All-rounder / Bowler','allrounder/bowl':'All-rounder / Bowler','wicketkeeper/batter':'Wicket-keeper / Batter','wicketkeeper/bat':'Wicket-keeper / Batter','wicketkeeper':'Wicket-keeper / Batter','wk/bat':'Wicket-keeper / Batter','wk/batter':'Wicket-keeper / Batter','wk':'Wicket-keeper / Batter','wkbatsman':'Wicket-keeper / Batter','wicketkeeperbatsman':'Wicket-keeper / Batter','wkbatter':'Wicket-keeper / Batter'};
-function importRecord(p,line){const fail=m=>{throw Error(`Row ${line}: ${m}`)};if(!p||typeof p.name!=='string'||!p.name.trim()||p.name.trim().length>100)fail('invalid player name');let name=p.name.trim().replace(/\s+/g,' '),country=countryAliases[String(p.country??'').trim().toLowerCase()],role=roleAliases[String(p.role??'').toLowerCase().replace(/[\s\-–—]/g,'')],apiId=String(p.apiId??'').trim();if(!Object.hasOwn(countryAliases,String(p.country??'').trim().toLowerCase()))fail('country must be a recognised Test cricket nation');if(!Object.hasOwn(roles,role))fail('unrecognised player role');if(apiId.length>100)fail('provider ID too long');return {name,country,role,apiId}}
-function splitImportLine(line,delimiter){let out=[],v='',quoted=false,closed=false;for(let i=0;i<line.length;i++){let c=line[i];if(quoted){if(c==='"'){if(line[i+1]==='"'){v+='"';i++}else{quoted=false;closed=true}}else v+=c;continue}if(c===delimiter){out.push(v.trim());v='';closed=false;continue}if(closed){if(!/\s/.test(c))throw Error('unexpected text after quoted field');continue}if(c==='"'){if(v.trim())throw Error('unexpected quotation mark');v='';quoted=true}else v+=c}if(quoted)throw Error('unclosed quotation mark');out.push(v.trim());return out}
-export function parsePlayerImport(raw){assert(typeof raw==='string'&&raw.length<=100000,'Import must be text under 100,000 characters');let lines=raw.replace(/^\uFEFF/,'').split(/\r\n|\n|\r/).map((v,i)=>({v,i:i+1})).filter(x=>x.v.trim());assert(lines.length,'Paste or upload at least one player');let delimiter=lines[0].v.includes('\t')?'\t':',',out=[];for(let {v,i} of lines){let cells;try{cells=splitImportLine(v,delimiter)}catch(e){throw Error(`Row ${i}: ${e.message}`)}if(out.length===0&&i===lines[0].i&&['name','player','player name'].includes(cells[0].toLowerCase())&&cells[1]?.toLowerCase()==='country'&&['role','skill','speciality','specialty'].includes(cells[2]?.toLowerCase()))continue;assert(cells.length===3||cells.length===4,`Row ${i}: expected Name, Country, Role and optional Provider ID`);out.push(importRecord({name:cells[0],country:cells[1],role:cells[2],apiId:cells[3]},i))}assert(out.length>0&&out.length<=200,'Import between 1 and 200 players');return out}
-export function validatePlayerImport(s,rows){assert(Array.isArray(rows)&&rows.length>0&&rows.length<=200,'Import between 1 and 200 players');let names=new Set(s.players.map(importKey)),ids=new Set(s.players.map(p=>p.apiId).filter(Boolean)),pending=[];for(let [i,row] of rows.entries()){let p=importRecord(row,i+1),key=importKey(p);assert(!names.has(key),`Row ${i+1}: duplicate player ${p.name}`);assert(!p.apiId||!ids.has(p.apiId),`Row ${i+1}: duplicate provider ID`);names.add(key);if(p.apiId)ids.add(p.apiId);pending.push(p)}return pending}
-// Portable series setup: validate everything before altering the stored competition.
-export function validateSeriesImport(s,b){
- assert(s.draft.status==='setup'&&s.matches.every(m=>m.status==='pending'),'Series import is locked once the draft or a Test starts');
- assert(b&&b.format==='fsbciccc-series-v1','Unsupported series file');
- const title=text(b.title);const players=Array.isArray(b.players)&&b.players.length?validatePlayerImport(s,b.players):[];
- assert(Array.isArray(b.players),'Missing player list');assert(Array.isArray(b.matches)&&b.matches.length===4,'Exactly four Tests required in this release');
- const realDate=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
- let ids=new Set(),prev='';const matches=b.matches.map((m,i)=>{assert(m&&realDate(m.start)&&realDate(m.end)&&m.start<=m.end&&(!prev||m.start>prev),`Test ${i+1}: invalid or overlapping dates`);prev=m.end;let deadline=String(m.deadline||'');assert(deadline&&Number.isFinite(Date.parse(deadline))&&/(Z|[+-]\d{2}:\d{2})$/.test(deadline),`Test ${i+1}: provide a deadline with timezone`);const day=new Intl.DateTimeFormat('en-CA',{timeZone:'Australia/Melbourne',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(deadline));assert(day<=m.start,`Test ${i+1}: deadline after start date`);let apiId=String(m.apiId||'').trim();assert(apiId.length<=100&&(!apiId||!ids.has(apiId)),`Test ${i+1}: invalid or duplicate provider ID`);if(apiId)ids.add(apiId);return {name:text(m.name),start:m.start,end:m.end,deadline:new Date(deadline).toISOString(),apiId,auto:false}});
- return {format:'fsbciccc-series-v1',title,players,matches};
+export const labels = [
+  "Runs",
+  "Unassisted wickets",
+  "Assisted wickets",
+  "Catches",
+  "Stumpings",
+  "Unassisted run-outs",
+  "Assisted run-outs",
+];
+export const roles = {
+  Batter: ["B"],
+  Bowler: ["W"],
+  "All-rounder": ["B", "W"],
+  "All-rounder / Batter": ["B"],
+  "All-rounder / Bowler": ["W"],
+  "Wicket-keeper / Batter": ["B"],
+};
+export const empty = () => Array(14).fill(0);
+export const score = (stats, weights) =>
+  (stats || empty()).reduce((a, n, i) => a + n * weights[i % 7], 0);
+export const nowISO = () => new Date().toISOString();
+// Errors caused by the request (bad input, rule breach) rather than a server fault.
+export class UserError extends Error {}
+const assert = (condition, message) => {
+  if (!condition) throw new UserError(message);
+};
+const text = (x, max = 100) => {
+  assert(
+    typeof x === "string" && x.trim() && x.trim().length <= max,
+    "Invalid text",
+  );
+  return x.trim();
+};
+export function initial() {
+  return {
+    title: "Australia v New Zealand · 2026–27",
+    teams: [
+      "Johto Test Team",
+      "RULE BRITANNIA CC",
+      "The Negative Nancies",
+      "Sportsbet Scorpions",
+    ].map((name, i) => ({
+      id: i + 1,
+      name,
+      color: ["#4177cf", "#dc812c", "#d6a927", "#d54c49"][i],
+    })),
+    weights: [1, 20, 15, 5, 5, 10, 5],
+    squadSize: 6,
+    players: [],
+    draft: { status: "setup", order: [1, 2, 3, 4], mode: "snake", picks: [] },
+    matches: Array.from({ length: 4 }, (_, i) => ({
+      id: i + 1,
+      name: `Test ${i + 1}`,
+      start: "",
+      end: "",
+      deadline: "",
+      apiId: "",
+      auto: false,
+      status: "pending",
+      lineups: {},
+      stats: {},
+      overrides: {},
+      review: null,
+      lastUpdate: null,
+      attempts: {},
+    })),
+    slots: ["13:00", "18:30"],
+    activity: [],
+  };
 }
-export function apply(s,actor,a,now=Date.now()){const admin=actor.role==='admin', needAdmin=()=>assert(admin,'Administrator only');const match=()=>{let m=s.matches.find(m=>m.id===a.match);assert(m,'Unknown Test');return m};const player=()=>{let p=s.players.find(p=>p.id===a.player);assert(p,'Unknown player');return p};const team=()=>{assert(s.teams.some(t=>t.id===a.team),'Unknown team');assert(admin||actor.team===a.team,'Not your team');return a.team};let msg='';switch(a.type){
-case 'weights':{needAdmin();assert(s.matches.every(m=>m.status==='pending'),'Scoring weights are locked once a Test opens');assert(Array.isArray(a.weights)&&a.weights.length===labels.length&&a.weights.every(n=>Number.isSafeInteger(n)&&n>=0&&n<=1000),'Enter seven whole-number scoring weights from 0 to 1000');s.weights=[...a.weights];msg='Scoring weights updated';break}
-case 'settings':{needAdmin();assert(s.draft.status==='setup','Settings locked after draft starts');s.title=text(a.title);assert([6,7].includes(a.squadSize),'Choose 6 or 7');s.squadSize=a.squadSize;assert(Array.isArray(a.order)&&a.order.length===4&&new Set(a.order).size===4&&a.order.every(id=>s.teams.some(t=>t.id===id)),'Invalid draft order');s.draft.order=a.order;assert(['snake','standard'].includes(a.mode),'Invalid draft mode');s.draft.mode=a.mode;assert(Array.isArray(a.names)&&a.names.length===4,'Four team names required');let names=a.names.map(x=>text(x));assert(new Set(names).size===4,'Team names must be unique');s.teams.forEach((t,i)=>t.name=names[i]);msg='Competition settings updated';break}
-case 'addPlayer':{needAdmin();assert(s.draft.status==='setup','Player pool locked after draft begins');let name=text(a.name);assert(Object.hasOwn(countries,a.country)&&Object.hasOwn(roles,a.role),'Invalid country or role');assert(!s.players.some(p=>p.name.toLowerCase()===name.toLowerCase()&&p.country===a.country),'Player already exists');s.players.push({id:crypto.randomUUID(),name,country:a.country,role:a.role,apiId:String(a.apiId||'').trim().slice(0,100)});msg=`Added ${name}`;break}
-case 'importSeries':{needAdmin();let b=validateSeriesImport(s,a.bundle);s.title=b.title;s.players.push(...b.players.map(p=>({id:crypto.randomUUID(),...p})));s.matches.forEach((m,i)=>Object.assign(m,b.matches[i]));msg=`Imported four Tests and ${b.players.length} players`;break}
-case 'importPlayers':{needAdmin();assert(s.draft.status==='setup','Player pool locked after draft begins');let rows=validatePlayerImport(s,a.players);s.players.push(...rows.map(p=>({id:crypto.randomUUID(),...p})));msg=`Imported ${rows.length} players`;break}
-case 'removePlayer':{needAdmin();assert(s.draft.status==='setup','Player pool locked');let p=player();s.players=s.players.filter(x=>x.id!==p.id);msg=`Removed ${p.name}`;break}
-case 'startDraft':{needAdmin();assert(s.draft.status==='setup','Draft already started');assert(s.players.length>=4*s.squadSize,'Not enough players');assert(s.players.filter(p=>roles[p.role].includes('B')).length>=8&&s.players.filter(p=>roles[p.role].includes('W')).length>=4,'Not enough eligible players');s.draft.status='live';msg='Draft opened';break}
-case 'pauseDraft':{needAdmin();assert(['live','paused'].includes(s.draft.status),'Draft is not open');s.draft.status=s.draft.status==='live'?'paused':'live';msg=`Draft ${s.draft.status}`;break}
-case 'pick':{let t=team(),p=player();assert(s.draft.status==='live','Draft is not open');assert(order(s)[s.draft.picks.length]===t,'Not this team’s turn');assert(!s.draft.picks.some(x=>x.player===p.id),'Player already drafted');assert(canComplete(s,t,p.id),'Pick would prevent this team from forming a legal lineup');s.draft.picks.push({team:t,player:p.id,time:new Date(now).toISOString()});if(s.draft.picks.length===s.squadSize*4)s.draft.status='complete';msg=`${s.teams.find(x=>x.id===t).name} drafted ${p.name}`;break}
-case 'undoPick':{needAdmin();assert(s.draft.picks.length&&!s.matches.some(m=>Object.keys(m.lineups).length||m.status!=='pending'),'Cannot undo after selections');s.draft.picks.pop();s.draft.status='paused';msg='Last draft pick reversed';break}
-case 'lineup':{let t=team(),m=match();assert(s.draft.status==='complete','Finish the draft first');assert(!locked(m,now),'Selections locked');assert(legal(s,a.ids)&&a.ids.every(id=>squad(s,t).some(p=>p.id===id)),'Select four owned players: at least 2 batters and 1 bowler');m.lineups[t]=[...a.ids];msg=`Lineup saved for Test ${m.id}`;break}
-case 'matchSettings':{needAdmin();let m=match();assert(m.status==='pending','Only pending Tests can be configured');let start=String(a.start||''),end=String(a.end||''),deadline=String(a.deadline||'');assert((!start&&!end)||(/^\d{4}-\d{2}-\d{2}$/.test(start)&&/^\d{4}-\d{2}-\d{2}$/.test(end)&&start<=end),'Invalid Test dates');assert(!deadline||Number.isFinite(Date.parse(deadline)),'Invalid deadline');m.name=text(a.name);m.start=start;m.end=end;m.deadline=deadline;m.apiId=String(a.apiId||'').trim().slice(0,100);m.auto=Boolean(a.auto);assert(!m.auto||(start&&end&&m.apiId),'Automatic updates require dates and match ID');msg=`Test ${m.id} settings saved`;break}
-case 'slots':{needAdmin();assert(Array.isArray(a.slots)&&[2,3].includes(a.slots.length)&&new Set(a.slots).size===a.slots.length&&a.slots.every(x=>/^([01]\d|2[0-3]):[0-5]\d$/.test(x)),'Choose two or three unique times');s.slots=[...a.slots].sort();msg='Update schedule saved';break}
-case 'openMatch':{needAdmin();let m=match();assert(m.status==='pending','Test already started');assert(s.draft.status==='complete','Draft incomplete');assert(s.teams.every(t=>legal(s,m.lineups[t.id])),'All four lineups must be submitted');assert(m.id!==4||fixtures(s,4).length,'Finals require three completed rounds');m.status='live';msg=`Test ${m.id} opened; lineups locked`;break}
-case 'stats':{needAdmin();let m=match(),p=player();assert(m.status!=='final','Final result locked');assert(validStats(a.values),'Enter 14 non-negative whole-number statistics');m.stats[p.id]=a.values;m.overrides[p.id]=true;msg=`Manual statistics saved for ${p.name}`;break}
-case 'clearOverride':{needAdmin();let m=match(),p=player();assert(m.status!=='final','Final result locked');delete m.overrides[p.id];msg=`API override removed for ${p.name}`;break}
-case 'publishReview':{needAdmin();let m=match();assert(m.status!=='final'&&m.review,'No pending import');assert(m.review.warnings.length===0,'Review has unresolved data warnings; use manual entry instead');for(let [id,values] of Object.entries(m.review.stats)){if(!m.overrides[id])m.stats[id]=values}m.lastUpdate={at:new Date(now).toISOString(),status:'published'};m.review=null;msg=`Test ${m.id} scorecard published`;break}
-case 'finalise':{needAdmin();let m=match();assert(m.status==='live','Open the Test first');assert(!m.review,'Publish or discard the pending API review first');assert(s.teams.every(t=>(m.lineups[t.id]||[]).every(id=>Object.hasOwn(m.stats,id))),'Enter or confirm stats for every selected player, including zero scores');m.status='final';msg=`Test ${m.id} finalised`;break}
-case 'discardReview':{needAdmin();let m=match();m.review=null;msg='Import discarded';break}
-default:throw new Error('Unknown action');}s.activity.unshift({at:new Date(now).toISOString(),message:msg});s.activity=s.activity.slice(0,100);return s}
-export function visible(s,actor){let v=structuredClone(s);for(let m of v.matches){if(actor.role!=='admin'&&!locked(m)){m.lineups=Object.fromEntries(Object.entries(m.lineups).filter(([id])=>Number(id)===actor.team))}if(actor.role!=='admin'){delete m.review;delete m.attempts;delete m.apiId;delete m.overrides}}return v}
+export function order(s) {
+  return Array.from({ length: s.squadSize }, (_, i) =>
+    s.draft.mode === "snake" && i % 2
+      ? [...s.draft.order].reverse()
+      : s.draft.order,
+  ).flat();
+}
+// Current squad. During the draft it comes from the picks; once the draft is complete,
+// s.owner (player id -> team) records ownership so swaps and trades can change it.
+const pickIndex = (s, id) => {
+  let i = s.draft.picks.findIndex((p) => p.player === id);
+  return i < 0 ? Infinity : i;
+};
+export const squad = (s, t) =>
+  s.owner
+    ? s.players
+        .filter((p) => s.owner[p.id] === t)
+        .sort(
+          (a, b) =>
+            pickIndex(s, a.id) - pickIndex(s, b.id) ||
+            a.name.localeCompare(b.name),
+        )
+    : s.draft.picks
+        .filter((p) => p.team === t)
+        .map((p) => s.players.find((x) => x.id === p.player))
+        .filter(Boolean);
+export const ownersFromPicks = (s) =>
+  Object.fromEntries(s.draft.picks.map((p) => [p.player, p.team]));
+// Undrafted players nobody currently owns.
+export const freeAgents = (s) =>
+  s.owner ? s.players.filter((p) => !s.owner[p.id]) : [];
+// Active one-Test trade involving this player, if any.
+export const activeLoan = (s, id) =>
+  (s.trades || []).find(
+    (tr) =>
+      tr.loan &&
+      tr.status === "accepted" &&
+      (tr.give.includes(id) || tr.get.includes(id)),
+  );
+// The Test that a one-Test trade covers: the next Test not yet finalised.
+export const nextTest = (s) => s.matches.find((m) => m.status !== "final");
+// Swaps and trades are closed from a Test's selection deadline until it is finalised.
+export function tradingStatus(s, now = Date.now()) {
+  if (s.draft.status !== "complete")
+    return { open: false, reason: "Available once the draft is complete" };
+  let m = s.matches.find(
+    (m) => m.status === "live" || (m.status === "pending" && locked(m, now)),
+  );
+  if (m)
+    return {
+      open: false,
+      reason: `Closed: ${m.name} selections are locked until it is finalised`,
+    };
+  if (!nextTest(s)) return { open: false, reason: "The series is complete" };
+  return { open: true, reason: "Open until the next selection deadline" };
+}
+// Can this set of players field at least one legal four?
+export function canField(s, ids) {
+  for (let a = 0; a < ids.length; a++)
+    for (let b = a + 1; b < ids.length; b++)
+      for (let c = b + 1; c < ids.length; c++)
+        for (let d = c + 1; d < ids.length; d++)
+          if (legal(s, [ids[a], ids[b], ids[c], ids[d]])) return true;
+  return false;
+}
+export function legal(s, ids) {
+  if (!Array.isArray(ids) || ids.length !== 4 || new Set(ids).size !== 4)
+    return false;
+  let p = ids.map((id) => s.players.find((x) => x.id === id));
+  if (p.some((x) => !x)) return false;
+  for (let mask = 0; mask < 16; mask++) {
+    let b = 0,
+      w = 0,
+      ok = true;
+    for (let i = 0; i < 4; i++) {
+      let r = mask & (1 << i) ? "B" : "W";
+      if (!roles[p[i].role]?.includes(r)) {
+        ok = false;
+        break;
+      }
+      r === "B" ? b++ : w++;
+    }
+    if (ok && b >= 2 && w >= 1) return true;
+  }
+  return false;
+}
+// Role class of a player: "B" batting only, "W" bowling only, "X" either.
+const roleClass = (p) => {
+  let r = roles[p?.role] || [];
+  return r.length === 2 ? "X" : r[0] || null;
+};
+const countClasses = (list) => {
+  let c = { B: 0, W: 0, X: 0 };
+  for (let p of list) {
+    let k = roleClass(p);
+    if (k) c[k]++;
+  }
+  return c;
+};
+// Can this team still end up with a legal four from its squad plus remaining picks?
+// Exact and constant-time: try every mix of batting-only, bowling-only and flexible players.
+export function canComplete(s, team, chosen) {
+  let taken = new Set(s.draft.picks.map((x) => x.player));
+  let mine = [...squad(s, team), s.players.find((p) => p.id === chosen)];
+  if (mine.some((p) => !p)) return false;
+  let slots = s.squadSize - mine.length;
+  if (slots < 0) return false;
+  let have = countClasses(mine),
+    pool = countClasses(
+      s.players.filter((p) => !taken.has(p.id) && p.id !== chosen),
+    );
+  for (let b = 0; b <= 4; b++)
+    for (let w = 0; w <= 4 - b; w++) {
+      let x = 4 - b - w;
+      // a legal four needs 2+ batters and 1+ bowler once flexible players are placed
+      if (Math.max(0, 2 - b) + Math.max(0, 1 - w) > x) continue;
+      let need = { B: b, W: w, X: x },
+        extra = 0,
+        ok = true;
+      for (let k of ["B", "W", "X"]) {
+        let short = Math.max(0, need[k] - have[k]);
+        if (short > pool[k]) ok = false;
+        extra += short;
+      }
+      if (ok && extra <= slots) return true;
+    }
+  return false;
+}
+export const locked = (m, now = Date.now()) =>
+  m.status !== "pending" || (m.deadline && Date.parse(m.deadline) <= now);
+export const teamScore = (s, m, t) =>
+  (m.lineups[t] || []).reduce(
+    (sum, id) => sum + score(m.stats[id], s.weights),
+    0,
+  );
+export function ladder(s) {
+  let rows = s.teams.map((t) => ({
+    ...t,
+    w: 0,
+    l: 0,
+    d: 0,
+    for: 0,
+    against: 0,
+    points: 0,
+    pct: 0,
+  }));
+  for (let m of s.matches.slice(0, 3)) {
+    if (m.status !== "final") continue;
+    for (let [a, b] of fixtures(s, m.id)) {
+      let x = rows.find((t) => t.id === a),
+        y = rows.find((t) => t.id === b),
+        u = teamScore(s, m, a),
+        v = teamScore(s, m, b);
+      x.for += u;
+      x.against += v;
+      y.for += v;
+      y.against += u;
+      if (u > v) {
+        x.w++;
+        y.l++;
+      } else if (v > u) {
+        y.w++;
+        x.l++;
+      } else {
+        x.d++;
+        y.d++;
+      }
+    }
+  }
+  for (let r of rows) {
+    r.points = 2 * r.w + r.d;
+    r.pct = r.against ? (100 * r.for) / r.against : r.for ? Infinity : 0;
+  }
+  return rows.sort(
+    (a, b) =>
+      b.points - a.points ||
+      (b.pct === a.pct ? 0 : b.pct > a.pct ? 1 : -1) ||
+      a.id - b.id,
+  );
+}
+export function fixtures(s, id) {
+  if (id === 1)
+    return [
+      [1, 2],
+      [3, 4],
+    ];
+  if (id === 2)
+    return [
+      [1, 3],
+      [2, 4],
+    ];
+  if (id === 3)
+    return [
+      [1, 4],
+      [2, 3],
+    ];
+  let finals = s.matches.find((m) => m.id === 4);
+  if (finals?.pairs) return finals.pairs;
+  if (!s.matches.slice(0, 3).every((m) => m.status === "final")) return [];
+  let r = ladder(s);
+  return [
+    [r[0].id, r[1].id],
+    [r[2].id, r[3].id],
+  ];
+}
+export const validSlots = (a) =>
+  Array.isArray(a) &&
+  [2, 3].includes(a.length) &&
+  new Set(a).size === a.length &&
+  a.every((x) => typeof x === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(x));
+// Manual override: true (legacy, whole record) or a list of protected field indexes.
+export const overrideFields = (o) =>
+  o === true
+    ? Array.from({ length: 14 }, (_, i) => i)
+    : Array.isArray(o)
+      ? o
+      : [];
+const validStats = (a) =>
+  Array.isArray(a) &&
+  a.length === 14 &&
+  a.every((n) => Number.isSafeInteger(n) && n >= 0 && n <= 2000);
+// Spreadsheet import accepts headerless or ordered header CSV/TSV. Each record is one line.
+const importKey = (p) =>
+  `${p.country}:${p.name.trim().replace(/\s+/g, " ").toLowerCase()}`;
+export const countries = {
+  AUS: "Australia",
+  NZ: "New Zealand",
+  ENG: "England",
+  IND: "India",
+  PAK: "Pakistan",
+  SA: "South Africa",
+  SL: "Sri Lanka",
+  WI: "West Indies",
+  BAN: "Bangladesh",
+  ZIM: "Zimbabwe",
+  AFG: "Afghanistan",
+  IRE: "Ireland",
+};
+const countryAliases = Object.fromEntries([
+  ...Object.entries(countries).flatMap(([k, v]) => [
+    [k.toLowerCase(), k],
+    [v.toLowerCase(), k],
+  ]),
+  ["nzl", "NZ"],
+  ["rsa", "SA"],
+  ["zim", "ZIM"],
+  ["bd", "BAN"],
+]);
+export const countryCode = (v) =>
+  Object.hasOwn(
+    countryAliases,
+    String(v ?? "")
+      .trim()
+      .toLowerCase(),
+  )
+    ? countryAliases[
+        String(v ?? "")
+          .trim()
+          .toLowerCase()
+      ]
+    : null;
+const roleAliases = {
+  bat: "Batter",
+  batter: "Batter",
+  batsman: "Batter",
+  bowler: "Bowler",
+  bowl: "Bowler",
+  allrounder: "All-rounder",
+  "allrounder/batter": "All-rounder / Batter",
+  "allrounder/bat": "All-rounder / Batter",
+  "allrounder/bowler": "All-rounder / Bowler",
+  "allrounder/bowl": "All-rounder / Bowler",
+  "wicketkeeper/batter": "Wicket-keeper / Batter",
+  "wicketkeeper/bat": "Wicket-keeper / Batter",
+  wicketkeeper: "Wicket-keeper / Batter",
+  "wk/bat": "Wicket-keeper / Batter",
+  "wk/batter": "Wicket-keeper / Batter",
+  wk: "Wicket-keeper / Batter",
+  wkbatsman: "Wicket-keeper / Batter",
+  wicketkeeperbatsman: "Wicket-keeper / Batter",
+  wkbatter: "Wicket-keeper / Batter",
+};
+function importRecord(p, line) {
+  const fail = (m) => {
+    throw new UserError(`Row ${line}: ${m}`);
+  };
+  if (
+    !p ||
+    typeof p.name !== "string" ||
+    !p.name.trim() ||
+    p.name.trim().length > 100
+  )
+    fail("invalid player name");
+  let name = p.name.trim().replace(/\s+/g, " "),
+    country =
+      countryAliases[
+        String(p.country ?? "")
+          .trim()
+          .toLowerCase()
+      ],
+    role =
+      roleAliases[
+        String(p.role ?? "")
+          .toLowerCase()
+          .replace(/[\s\-–—]/g, "")
+      ],
+    apiId = String(p.apiId ?? "").trim();
+  if (
+    !Object.hasOwn(
+      countryAliases,
+      String(p.country ?? "")
+        .trim()
+        .toLowerCase(),
+    )
+  )
+    fail("country must be a recognised Test cricket nation");
+  if (!Object.hasOwn(roles, role)) fail("unrecognised player role");
+  if (apiId.length > 100) fail("provider ID too long");
+  return { name, country, role, apiId };
+}
+function splitImportLine(line, delimiter) {
+  let out = [],
+    v = "",
+    quoted = false,
+    closed = false;
+  for (let i = 0; i < line.length; i++) {
+    let c = line[i];
+    if (quoted) {
+      if (c === '"') {
+        if (line[i + 1] === '"') {
+          v += '"';
+          i++;
+        } else {
+          quoted = false;
+          closed = true;
+        }
+      } else v += c;
+      continue;
+    }
+    if (c === delimiter) {
+      out.push(v.trim());
+      v = "";
+      closed = false;
+      continue;
+    }
+    if (closed) {
+      if (!/\s/.test(c))
+        throw new UserError("unexpected text after quoted field");
+      continue;
+    }
+    if (c === '"') {
+      if (v.trim()) throw new UserError("unexpected quotation mark");
+      v = "";
+      quoted = true;
+    } else v += c;
+  }
+  if (quoted) throw new UserError("unclosed quotation mark");
+  out.push(v.trim());
+  return out;
+}
+export function parsePlayerImport(raw) {
+  assert(
+    typeof raw === "string" && raw.length <= 100000,
+    "Import must be text under 100,000 characters",
+  );
+  let lines = raw
+    .replace(/^\uFEFF/, "")
+    .split(/\r\n|\n|\r/)
+    .map((v, i) => ({ v, i: i + 1 }))
+    .filter((x) => x.v.trim());
+  assert(lines.length, "Paste or upload at least one player");
+  let delimiter = lines[0].v.includes("\t") ? "\t" : ",",
+    out = [];
+  for (let { v, i } of lines) {
+    let cells;
+    try {
+      cells = splitImportLine(v, delimiter);
+    } catch (e) {
+      throw new UserError(`Row ${i}: ${e.message}`);
+    }
+    if (
+      out.length === 0 &&
+      i === lines[0].i &&
+      ["name", "player", "player name"].includes(cells[0].toLowerCase()) &&
+      cells[1]?.toLowerCase() === "country" &&
+      ["role", "skill", "speciality", "specialty"].includes(
+        cells[2]?.toLowerCase(),
+      )
+    )
+      continue;
+    assert(
+      cells.length === 3 || cells.length === 4,
+      `Row ${i}: expected Name, Country, Role and optional Provider ID`,
+    );
+    out.push(
+      importRecord(
+        { name: cells[0], country: cells[1], role: cells[2], apiId: cells[3] },
+        i,
+      ),
+    );
+  }
+  assert(
+    out.length > 0 && out.length <= 200,
+    "Import between 1 and 200 players",
+  );
+  return out;
+}
+export function validatePlayerImport(s, rows) {
+  assert(
+    Array.isArray(rows) && rows.length > 0 && rows.length <= 200,
+    "Import between 1 and 200 players",
+  );
+  let names = new Set(s.players.map(importKey)),
+    ids = new Set(s.players.map((p) => p.apiId).filter(Boolean)),
+    pending = [];
+  for (let [i, row] of rows.entries()) {
+    let p = importRecord(row, i + 1),
+      key = importKey(p);
+    assert(!names.has(key), `Row ${i + 1}: duplicate player ${p.name}`);
+    assert(
+      !p.apiId || !ids.has(p.apiId),
+      `Row ${i + 1}: duplicate provider ID`,
+    );
+    names.add(key);
+    if (p.apiId) ids.add(p.apiId);
+    pending.push(p);
+  }
+  return pending;
+}
+// Portable series setup: validate everything before altering the stored competition.
+export function validateSeriesImport(s, b) {
+  assert(
+    s.draft.status === "setup" &&
+      s.matches.every((m) => m.status === "pending"),
+    "Series import is locked once the draft or a Test starts",
+  );
+  assert(b && b.format === "fsbciccc-series-v1", "Unsupported series file");
+  const title = text(b.title);
+  const players =
+    Array.isArray(b.players) && b.players.length
+      ? validatePlayerImport(s, b.players)
+      : [];
+  assert(Array.isArray(b.players), "Missing player list");
+  assert(
+    Array.isArray(b.matches) && b.matches.length === 4,
+    "Exactly four Tests required in this release",
+  );
+  const realDate = (d) =>
+    typeof d === "string" &&
+    /^\d{4}-\d{2}-\d{2}$/.test(d) &&
+    Number.isFinite(Date.parse(d)) &&
+    new Date(d).toISOString().slice(0, 10) === d;
+  let ids = new Set(),
+    prev = "";
+  const matches = b.matches.map((m, i) => {
+    assert(
+      m &&
+        realDate(m.start) &&
+        realDate(m.end) &&
+        m.start <= m.end &&
+        (!prev || m.start > prev),
+      `Test ${i + 1}: invalid or overlapping dates`,
+    );
+    prev = m.end;
+    let deadline = String(m.deadline || "");
+    assert(
+      deadline &&
+        Number.isFinite(Date.parse(deadline)) &&
+        /(Z|[+-]\d{2}:\d{2})$/.test(deadline),
+      `Test ${i + 1}: provide a deadline with timezone`,
+    );
+    const day = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Australia/Melbourne",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date(deadline));
+    assert(day <= m.start, `Test ${i + 1}: deadline after start date`);
+    let apiId = String(m.apiId || "").trim();
+    assert(
+      apiId.length <= 100 && (!apiId || !ids.has(apiId)),
+      `Test ${i + 1}: invalid or duplicate provider ID`,
+    );
+    if (apiId) ids.add(apiId);
+    return {
+      name: text(m.name),
+      start: m.start,
+      end: m.end,
+      deadline: new Date(deadline).toISOString(),
+      apiId,
+      auto: false,
+    };
+  });
+  return { format: "fsbciccc-series-v1", title, players, matches };
+}
+// Checks a downloaded backup before it may replace the live competition.
+export function validateBackup(b) {
+  assert(
+    b &&
+      b.format === "fsbciccc-backup-v1" &&
+      b.state &&
+      typeof b.state === "object",
+    "Not an FSBCICCC backup file",
+  );
+  let x = b.state;
+  const bad = (cond, what) => assert(cond, `Backup rejected: ${what}`);
+  const isObj = (o) => o && typeof o === "object" && !Array.isArray(o);
+  const isText = (v, max = 100) =>
+    typeof v === "string" && v.trim() && v.length <= max;
+  const isTime = (v) => typeof v === "string" && Number.isFinite(Date.parse(v));
+  const isDay = (v) =>
+    v === "" || (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v));
+  bad(isText(x.title), "series title");
+  bad(Array.isArray(x.teams) && x.teams.length === 4, "teams");
+  x.teams.forEach((t, i) =>
+    bad(
+      isObj(t) &&
+        t.id === i + 1 &&
+        isText(t.name) &&
+        /^#[0-9a-f]{6}$/i.test(t.color),
+      `team ${i + 1}`,
+    ),
+  );
+  bad(
+    new Set(x.teams.map((t) => t.name)).size === 4,
+    "team names must be unique",
+  );
+  bad(
+    Array.isArray(x.weights) &&
+      x.weights.length === 7 &&
+      x.weights.every((n) => Number.isSafeInteger(n) && n >= 0 && n <= 1000),
+    "scoring weights",
+  );
+  bad([6, 7].includes(x.squadSize), "squad size");
+  bad(validSlots(x.slots), "update times");
+  bad(Array.isArray(x.activity) && x.activity.length <= 100, "activity log");
+  bad(Array.isArray(x.players) && x.players.length <= 400, "player list");
+  let ids = new Set();
+  for (let p of x.players) {
+    bad(
+      isObj(p) &&
+        isText(p.id) &&
+        !ids.has(p.id) &&
+        isText(p.name) &&
+        Object.hasOwn(countries, p.country) &&
+        Object.hasOwn(roles, p.role) &&
+        (p.apiId === undefined ||
+          (typeof p.apiId === "string" && p.apiId.length <= 100)),
+      `player ${p?.name || p?.id || "?"}`,
+    );
+    ids.add(p.id);
+  }
+  let d = x.draft;
+  bad(
+    isObj(d) &&
+      ["setup", "live", "paused", "complete"].includes(d.status) &&
+      ["snake", "standard"].includes(d.mode) &&
+      Array.isArray(d.order) &&
+      d.order.length === 4 &&
+      [1, 2, 3, 4].every((t) => d.order.includes(t)) &&
+      Array.isArray(d.picks),
+    "draft settings",
+  );
+  let seq = order(x),
+    taken = new Set();
+  bad(d.picks.length <= seq.length, "too many draft picks");
+  d.picks.forEach((p, i) => {
+    bad(
+      isObj(p) &&
+        p.team === seq[i] &&
+        ids.has(p.player) &&
+        !taken.has(p.player),
+      `draft pick ${i + 1}`,
+    );
+    taken.add(p.player);
+  });
+  bad(
+    (d.status === "complete") === (d.picks.length === seq.length) &&
+      (d.status !== "setup" || d.picks.length === 0),
+    "draft status does not match its picks",
+  );
+  bad(Array.isArray(x.matches) && x.matches.length === 4, "Tests");
+  x.matches.forEach((m, i) => {
+    let where = `Test ${i + 1}`;
+    bad(
+      isObj(m) &&
+        m.id === i + 1 &&
+        isText(m.name) &&
+        ["pending", "live", "final"].includes(m.status) &&
+        isDay(m.start) &&
+        isDay(m.end) &&
+        (m.deadline === "" || isTime(m.deadline)) &&
+        typeof m.apiId === "string" &&
+        typeof m.auto === "boolean" &&
+        (m.slots === undefined || validSlots(m.slots)) &&
+        isObj(m.lineups) &&
+        isObj(m.stats) &&
+        isObj(m.overrides) &&
+        isObj(m.attempts) &&
+        (m.unresolved === undefined || isObj(m.unresolved)),
+      where,
+    );
+    // Saved lineups for Tests still open must use currently owned players;
+    // locked lineups are a historical record and only need to be legal.
+    for (let [t, lineup] of Object.entries(m.lineups))
+      bad(
+        [1, 2, 3, 4].includes(Number(t)) &&
+          legal(x, lineup) &&
+          (m.status !== "pending" ||
+            lineup.every(
+              (id) =>
+                squad(x, Number(t)).some((p) => p.id === id) ||
+                activeLoan(x, id),
+            )),
+        `${where} lineup for team ${t}`,
+      );
+    if (m.status !== "pending")
+      bad(
+        d.status === "complete" &&
+          [1, 2, 3, 4].every((t) => legal(x, m.lineups[t])),
+        `${where} is open but lineups are incomplete`,
+      );
+    for (let [id, v] of Object.entries(m.stats))
+      bad(ids.has(id) && validStats(v), `${where} statistics`);
+    for (let [id, o] of Object.entries(m.overrides))
+      bad(
+        ids.has(id) &&
+          (o === true ||
+            (Array.isArray(o) &&
+              o.every((n) => Number.isInteger(n) && n >= 0 && n < 14))),
+        `${where} manual overrides`,
+      );
+    if (m.pairs !== undefined)
+      bad(
+        Array.isArray(m.pairs) &&
+          m.pairs.length === 2 &&
+          new Set(m.pairs.flat()).size === 4 &&
+          m.pairs.flat().every((t) => [1, 2, 3, 4].includes(t)),
+        `${where} finals pairings`,
+      );
+    if (m.review !== null && m.review !== undefined)
+      bad(
+        isObj(m.review) &&
+          isObj(m.review.stats) &&
+          Array.isArray(m.review.warnings),
+        `${where} pending review`,
+      );
+  });
+  if (x.owner !== undefined) {
+    bad(isObj(x.owner) && d.status === "complete", "squad ownership");
+    for (let [id, t] of Object.entries(x.owner))
+      bad(ids.has(id) && [1, 2, 3, 4].includes(t), "squad ownership");
+  }
+  bad(x.trades === undefined || Array.isArray(x.trades), "trades");
+  for (let tr of x.trades || [])
+    bad(
+      isObj(tr) &&
+        isText(tr.id) &&
+        [1, 2, 3, 4].includes(tr.from) &&
+        [1, 2, 3, 4].includes(tr.to) &&
+        tr.from !== tr.to &&
+        Array.isArray(tr.give) &&
+        Array.isArray(tr.get) &&
+        [...tr.give, ...tr.get].every((id) => ids.has(id)) &&
+        [
+          "proposed",
+          "accepted",
+          "rejected",
+          "cancelled",
+          "expired",
+          "returned",
+          "reversed",
+        ].includes(tr.status) &&
+        (tr.expiresAt === undefined || isTime(tr.expiresAt)),
+      "trade record",
+    );
+  bad(
+    x.moves === undefined || (Array.isArray(x.moves) && x.moves.length <= 500),
+    "swap and trade history",
+  );
+  bad(
+    x.matches[3].status === "pending" ||
+      x.matches.slice(0, 3).every((m) => m.status === "final"),
+    "finals Test open before the regular season finished",
+  );
+  return x;
+}
+const teamName = (s, t) => s.teams.find((x) => x.id === t)?.name || `Team ${t}`;
+const playerNames = (s, ids) =>
+  ids.map((id) => s.players.find((p) => p.id === id)?.name || id).join(", ");
+function recordMove(s, now, type, text) {
+  s.moves ??= [];
+  s.moves.unshift({ at: new Date(now).toISOString(), type, text });
+  s.moves = s.moves.slice(0, 500);
+}
+// After ownership changes: drop saved lineups for open Tests that now contain players
+// the team no longer owns, and cancel trade offers that can no longer happen.
+function afterOwnership(s, teams, now) {
+  let notes = [];
+  for (let m of s.matches) {
+    if (m.status !== "pending" || locked(m, now)) continue;
+    for (let t of teams) {
+      let ids = m.lineups[t];
+      if (ids && !ids.every((id) => s.owner[id] === t)) {
+        delete m.lineups[t];
+        notes.push(`${teamName(s, t)}'s ${m.name} lineup cleared`);
+      }
+    }
+  }
+  for (let tr of s.trades || [])
+    if (tr.status === "proposed" && tradeProblem(s, tr)) {
+      tr.status = "cancelled";
+      tr.note = "Players no longer available";
+      tr.decidedAt = new Date(now).toISOString();
+    }
+  return notes;
+}
+// Offers lapse at the time the proposer chose (24 or 48 hours), and never later than
+// the next selection deadline, when swaps and trades close.
+export function expireOffers(s, now = Date.now()) {
+  let n = 0;
+  for (let tr of s.trades || [])
+    if (
+      tr.status === "proposed" &&
+      tr.expiresAt &&
+      Date.parse(tr.expiresAt) <= now
+    ) {
+      tr.status = "expired";
+      tr.decidedAt = tr.expiresAt;
+      n++;
+    }
+  return n;
+}
+function offerExpiry(s, choice, now) {
+  let m = nextTest(s),
+    deadline = m?.deadline ? Date.parse(m.deadline) : NaN;
+  assert(
+    ["24h", "48h", "deadline"].includes(choice),
+    "Choose when the offer expires",
+  );
+  if (choice === "deadline") {
+    assert(
+      Number.isFinite(deadline) && deadline > now,
+      "The next Test has no selection deadline set; choose 24 or 48 hours",
+    );
+    return new Date(deadline).toISOString();
+  }
+  let at = now + (choice === "24h" ? 24 : 48) * 3600000;
+  if (Number.isFinite(deadline) && deadline > now) at = Math.min(at, deadline);
+  return new Date(at).toISOString();
+}
+function tradeProblem(s, tr) {
+  if (!tr.give.every((id) => s.owner[id] === tr.from))
+    return `${teamName(s, tr.from)} no longer owns all the players offered`;
+  if (!tr.get.every((id) => s.owner[id] === tr.to))
+    return `${teamName(s, tr.to)} no longer owns all the players requested`;
+  if ([...tr.give, ...tr.get].some((id) => activeLoan(s, id)))
+    return "A player in this trade is currently on loan";
+  let after = { ...s.owner };
+  for (let id of tr.give) after[id] = tr.to;
+  for (let id of tr.get) after[id] = tr.from;
+  for (let t of [tr.from, tr.to]) {
+    let ids = Object.keys(after).filter((id) => after[id] === t);
+    if (!canField({ ...s, owner: after }, ids))
+      return `${teamName(s, t)} could not field a legal lineup after this trade`;
+  }
+  if (tr.loan && !nextTest(s)) return "No Test left for a one-Test trade";
+  return "";
+}
+function executeTrade(s, tr, now) {
+  for (let id of tr.give) s.owner[id] = tr.to;
+  for (let id of tr.get) s.owner[id] = tr.from;
+  tr.status = "accepted";
+  tr.decidedAt = new Date(now).toISOString();
+  if (tr.loan) tr.loanMatch = nextTest(s).id;
+  let text = `${teamName(s, tr.from)} traded ${playerNames(s, tr.give)} to ${teamName(s, tr.to)} for ${playerNames(s, tr.get)}${tr.loan ? ` (one Test only: Test ${tr.loanMatch})` : ""}`;
+  recordMove(s, now, tr.loan ? "loan" : "trade", text);
+  let notes = afterOwnership(s, [tr.from, tr.to], now);
+  return text + (notes.length ? `. ${notes.join("; ")}` : "");
+}
+// Return one-Test trades matching `which`; returns how many were returned.
+function returnLoans(s, which, now) {
+  let n = 0;
+  for (let tr of s.trades || []) {
+    if (!tr.loan || tr.status !== "accepted" || !which(tr)) continue;
+    for (let id of tr.give) s.owner[id] = tr.from;
+    for (let id of tr.get) s.owner[id] = tr.to;
+    tr.status = "returned";
+    tr.returnedAt = new Date(now).toISOString();
+    let notes = afterOwnership(s, [tr.from, tr.to], now);
+    for (let t of [tr.from, tr.to])
+      if (
+        !canField(
+          s,
+          squad(s, t).map((p) => p.id),
+        )
+      )
+        notes.push(`${teamName(s, t)} cannot currently field a legal lineup`);
+    recordMove(
+      s,
+      now,
+      "loan-return",
+      `One-Test trade ended: ${playerNames(s, tr.give)} back to ${teamName(s, tr.from)}, ${playerNames(s, tr.get)} back to ${teamName(s, tr.to)}${notes.length ? `. ${notes.join("; ")}` : ""}`,
+    );
+    n++;
+  }
+  return n;
+}
+export function apply(s, actor, a, now = Date.now()) {
+  expireOffers(s, now);
+  const admin = actor.role === "admin",
+    needAdmin = () => assert(admin, "Administrator only");
+  const match = () => {
+    let m = s.matches.find((m) => m.id === a.match);
+    assert(m, "Unknown Test");
+    return m;
+  };
+  const player = () => {
+    let p = s.players.find((p) => p.id === a.player);
+    assert(p, "Unknown player");
+    return p;
+  };
+  const team = () => {
+    assert(
+      s.teams.some((t) => t.id === a.team),
+      "Unknown team",
+    );
+    assert(admin || actor.team === a.team, "Not your team");
+    return a.team;
+  };
+  let msg = "";
+  switch (a.type) {
+    case "weights": {
+      needAdmin();
+      assert(
+        s.matches.every((m) => m.status === "pending"),
+        "Scoring weights are locked once a Test opens",
+      );
+      assert(
+        Array.isArray(a.weights) &&
+          a.weights.length === labels.length &&
+          a.weights.every(
+            (n) => Number.isSafeInteger(n) && n >= 0 && n <= 1000,
+          ),
+        "Enter seven whole-number scoring weights from 0 to 1000",
+      );
+      s.weights = [...a.weights];
+      msg = "Scoring weights updated";
+      break;
+    }
+    case "settings": {
+      needAdmin();
+      assert(s.draft.status === "setup", "Settings locked after draft starts");
+      s.title = text(a.title);
+      assert([6, 7].includes(a.squadSize), "Choose 6 or 7");
+      s.squadSize = a.squadSize;
+      assert(
+        Array.isArray(a.order) &&
+          a.order.length === 4 &&
+          new Set(a.order).size === 4 &&
+          a.order.every((id) => s.teams.some((t) => t.id === id)),
+        "Invalid draft order",
+      );
+      s.draft.order = a.order;
+      assert(["snake", "standard"].includes(a.mode), "Invalid draft mode");
+      s.draft.mode = a.mode;
+      assert(
+        Array.isArray(a.names) && a.names.length === 4,
+        "Four team names required",
+      );
+      let names = a.names.map((x) => text(x));
+      assert(new Set(names).size === 4, "Team names must be unique");
+      s.teams.forEach((t, i) => (t.name = names[i]));
+      msg = "Competition settings updated";
+      break;
+    }
+    case "addPlayer": {
+      needAdmin();
+      // Players can be added at any time (for example late squad call-ups).
+      // After the draft starts they join as undrafted players, available for swaps.
+      let name = text(a.name);
+      assert(
+        Object.hasOwn(countries, a.country) && Object.hasOwn(roles, a.role),
+        "Invalid country or role",
+      );
+      assert(
+        !s.players.some(
+          (p) =>
+            p.name.toLowerCase() === name.toLowerCase() &&
+            p.country === a.country,
+        ),
+        "Player already exists",
+      );
+      s.players.push({
+        id: crypto.randomUUID(),
+        name,
+        country: a.country,
+        role: a.role,
+        apiId: String(a.apiId || "")
+          .trim()
+          .slice(0, 100),
+      });
+      msg = `Added ${name}${s.draft.status !== "setup" ? " as an undrafted player" : ""}`;
+      break;
+    }
+    case "importSeries": {
+      needAdmin();
+      let b = validateSeriesImport(s, a.bundle);
+      s.title = b.title;
+      s.players.push(
+        ...b.players.map((p) => ({ id: crypto.randomUUID(), ...p })),
+      );
+      s.matches.forEach((m, i) => Object.assign(m, b.matches[i]));
+      msg = `Imported four Tests and ${b.players.length} players`;
+      break;
+    }
+    case "importPlayers": {
+      needAdmin();
+      let rows = validatePlayerImport(s, a.players);
+      s.players.push(...rows.map((p) => ({ id: crypto.randomUUID(), ...p })));
+      msg = `Imported ${rows.length} players${s.draft.status !== "setup" ? " as undrafted players" : ""}`;
+      break;
+    }
+    case "removePlayer": {
+      needAdmin();
+      assert(s.draft.status === "setup", "Player pool locked");
+      let p = player();
+      s.players = s.players.filter((x) => x.id !== p.id);
+      msg = `Removed ${p.name}`;
+      break;
+    }
+    case "startDraft": {
+      needAdmin();
+      assert(s.draft.status === "setup", "Draft already started");
+      assert(s.players.length >= 4 * s.squadSize, "Not enough players");
+      assert(
+        s.players.filter((p) => roles[p.role].includes("B")).length >= 8 &&
+          s.players.filter((p) => roles[p.role].includes("W")).length >= 4,
+        "Not enough eligible players",
+      );
+      s.draft.status = "live";
+      msg = "Draft opened";
+      break;
+    }
+    case "pauseDraft": {
+      needAdmin();
+      assert(["live", "paused"].includes(s.draft.status), "Draft is not open");
+      s.draft.status = s.draft.status === "live" ? "paused" : "live";
+      msg = `Draft ${s.draft.status}`;
+      break;
+    }
+    case "pick": {
+      let t = team(),
+        p = player();
+      assert(s.draft.status === "live", "Draft is not open");
+      assert(order(s)[s.draft.picks.length] === t, "Not this team’s turn");
+      assert(
+        !s.draft.picks.some((x) => x.player === p.id),
+        "Player already drafted",
+      );
+      assert(
+        (admin && a.force === true) || canComplete(s, t, p.id),
+        "Pick would prevent this team from forming a legal lineup" +
+          (admin ? " (tick 'Override lineup check' to force it)" : ""),
+      );
+      s.draft.picks.push({
+        team: t,
+        player: p.id,
+        time: new Date(now).toISOString(),
+      });
+      if (s.draft.picks.length === s.squadSize * 4) {
+        s.draft.status = "complete";
+        s.owner = ownersFromPicks(s);
+      }
+      msg = `${s.teams.find((x) => x.id === t).name} drafted ${p.name}${admin && a.force === true ? " (administrator override)" : ""}`;
+      break;
+    }
+    case "undoPick": {
+      needAdmin();
+      assert(
+        s.draft.picks.length &&
+          !s.matches.some(
+            (m) => Object.keys(m.lineups).length || m.status !== "pending",
+          ),
+        "Cannot undo after selections",
+      );
+      assert(
+        !(s.moves || []).length,
+        "Cannot undo the draft after swaps or trades",
+      );
+      s.draft.picks.pop();
+      s.draft.status = "paused";
+      delete s.owner;
+      msg = "Last draft pick reversed";
+      break;
+    }
+    case "lineup": {
+      let t = team(),
+        m = match();
+      assert(s.draft.status === "complete", "Finish the draft first");
+      assert(m.status === "pending", "Selections locked: Test has started");
+      let late = locked(m, now);
+      assert(
+        !late || admin,
+        "Selections locked: deadline passed. Ask the administrator to enter your lineup.",
+      );
+      for (let id of Array.isArray(a.ids) ? a.ids : []) {
+        let loan = activeLoan(s, id);
+        assert(
+          !loan || loan.loanMatch === m.id,
+          `${s.players.find((p) => p.id === id)?.name || "A player"} is only on loan for Test ${loan?.loanMatch}`,
+        );
+      }
+      assert(
+        legal(s, a.ids) &&
+          a.ids.every((id) => squad(s, t).some((p) => p.id === id)),
+        "Select four owned players: at least 2 batters and 1 bowler",
+      );
+      m.lineups[t] = [...a.ids];
+      msg = late
+        ? `Lineup for ${s.teams.find((x) => x.id === t).name} entered by administrator after the Test ${m.id} deadline`
+        : `Lineup saved for Test ${m.id}`;
+      break;
+    }
+    case "matchSettings": {
+      needAdmin();
+      let m = match();
+      assert(m.status === "pending", "Only pending Tests can be configured");
+      let start = String(a.start || ""),
+        end = String(a.end || ""),
+        deadline = String(a.deadline || "");
+      assert(
+        (!start && !end) ||
+          (/^\d{4}-\d{2}-\d{2}$/.test(start) &&
+            /^\d{4}-\d{2}-\d{2}$/.test(end) &&
+            start <= end),
+        "Invalid Test dates",
+      );
+      assert(
+        !deadline || Number.isFinite(Date.parse(deadline)),
+        "Invalid deadline",
+      );
+      m.name = text(a.name);
+      m.start = start;
+      m.end = end;
+      m.deadline = deadline;
+      m.apiId = String(a.apiId || "")
+        .trim()
+        .slice(0, 100);
+      m.auto = Boolean(a.auto);
+      if (
+        a.slots === undefined ||
+        a.slots === null ||
+        (Array.isArray(a.slots) && !a.slots.length)
+      )
+        delete m.slots;
+      else {
+        assert(
+          validSlots(a.slots),
+          "Test update times: choose two or three unique times, or leave blank to use the default",
+        );
+        m.slots = [...a.slots].sort();
+      }
+      assert(
+        !m.auto || (start && end && m.apiId),
+        "Automatic updates require dates and match ID",
+      );
+      msg = `Test ${m.id} settings saved`;
+      break;
+    }
+    case "slots": {
+      needAdmin();
+      assert(validSlots(a.slots), "Choose two or three unique times");
+      s.slots = [...a.slots].sort();
+      msg = "Update schedule saved";
+      break;
+    }
+    case "openMatch": {
+      needAdmin();
+      let m = match();
+      assert(m.status === "pending", "Test already started");
+      assert(s.draft.status === "complete", "Draft incomplete");
+      assert(
+        m.id !== 4 || fixtures(s, 4).length,
+        "Finals require three completed rounds",
+      );
+      // A team with no lineup keeps its most recent previous lineup.
+      let carried = [];
+      for (let t of s.teams) {
+        if (legal(s, m.lineups[t.id])) continue;
+        let prev = s.matches
+          .filter((x) => x.id < m.id)
+          .sort((x, y) => y.id - x.id)
+          .map((x) => x.lineups[t.id])
+          .find(
+            (ids) =>
+              legal(s, ids) &&
+              ids.every((id) => squad(s, t.id).some((p) => p.id === id)),
+          );
+        if (prev) {
+          m.lineups[t.id] = [...prev];
+          carried.push(t.name);
+        }
+      }
+      let missing = s.teams.filter((t) => !legal(s, m.lineups[t.id]));
+      assert(
+        !missing.length,
+        `No lineup for ${missing.map((t) => t.name).join(", ")}. Enter one for them on the My team tab (administrators can do this after the deadline).`,
+      );
+      if (m.id === 4) m.pairs = fixtures(s, 4);
+      m.status = "live";
+      msg =
+        `Test ${m.id} opened; lineups locked` +
+        (carried.length
+          ? `. Previous lineup carried forward for ${carried.join(", ")}`
+          : "");
+      break;
+    }
+    case "stats": {
+      needAdmin();
+      let m = match(),
+        p = player();
+      assert(m.status !== "final", "Final result locked");
+      assert(
+        validStats(a.values),
+        "Enter 14 non-negative whole-number statistics",
+      );
+      let before = m.stats[p.id],
+        kept = overrideFields(m.overrides[p.id]),
+        changed = before
+          ? a.values.flatMap((v, i) => (v !== before[i] ? [i] : []))
+          : a.values.map((_, i) => i);
+      m.stats[p.id] = [...a.values];
+      m.overrides[p.id] = [...new Set([...kept, ...changed])].sort(
+        (x, y) => x - y,
+      );
+      if (!m.overrides[p.id].length) delete m.overrides[p.id];
+      if (m.unresolved) delete m.unresolved[p.id];
+      msg = `Manual statistics saved for ${p.name}`;
+      break;
+    }
+    case "confirmFlag": {
+      needAdmin();
+      let m = match(),
+        p = player();
+      assert(m.status !== "final", "Final result locked");
+      assert(m.unresolved?.[p.id], "No flagged statistics for this player");
+      assert(
+        Object.hasOwn(m.stats, p.id),
+        "No statistics stored for this player: enter them manually",
+      );
+      delete m.unresolved[p.id];
+      msg = `Current statistics confirmed for ${p.name} after review`;
+      break;
+    }
+    case "swap": {
+      let t = team();
+      if (s.draft.status === "complete" && !s.owner)
+        s.owner = ownersFromPicks(s);
+      let w = tradingStatus(s, now);
+      assert(w.open, `Swaps unavailable. ${w.reason}`);
+      let drop = s.players.find((p) => p.id === a.drop),
+        add = s.players.find((p) => p.id === a.add);
+      assert(
+        drop && s.owner[drop.id] === t,
+        "Choose a player from this squad to release",
+      );
+      assert(add && !s.owner[add.id], "Choose an undrafted player to bring in");
+      assert(
+        !activeLoan(s, drop.id),
+        "Players on a one-Test trade cannot be released",
+      );
+      let after = { ...s.owner };
+      delete after[drop.id];
+      after[add.id] = t;
+      assert(
+        canField(
+          s,
+          Object.keys(after).filter((id) => after[id] === t),
+        ),
+        "This swap would leave the squad unable to field a legal lineup",
+      );
+      s.owner = after;
+      let text = `${teamName(s, t)} released ${drop.name} and signed ${add.name}`;
+      recordMove(s, now, "swap", text);
+      let notes = afterOwnership(s, [t], now);
+      msg = text + (notes.length ? `. ${notes.join("; ")}` : "");
+      break;
+    }
+    case "proposeTrade": {
+      assert(s.draft.status === "complete", "Trades open after the draft");
+      if (!s.owner) s.owner = ownersFromPicks(s);
+      let from = admin ? a.from : actor.team,
+        to = a.to;
+      assert(
+        [from, to].every((t) => s.teams.some((x) => x.id === t)) && from !== to,
+        "Choose two different teams",
+      );
+      let w = tradingStatus(s, now);
+      assert(w.open, `Trades unavailable. ${w.reason}`);
+      const list = (x) =>
+        Array.isArray(x) &&
+        x.length >= 1 &&
+        x.length <= 10 &&
+        new Set(x).size === x.length &&
+        x.every((id) => typeof id === "string");
+      assert(
+        list(a.give) && list(a.get),
+        "Choose at least one player from each team",
+      );
+      let tr = {
+        id: crypto.randomUUID(),
+        from,
+        to,
+        give: [...a.give],
+        get: [...a.get],
+        loan: a.loan === true,
+        status: "proposed",
+        proposedAt: new Date(now).toISOString(),
+        expiresAt: offerExpiry(s, a.expiry ?? "48h", now),
+        proposedBy: admin ? "admin" : "manager",
+      };
+      let problem = tradeProblem(s, tr);
+      assert(!problem, problem);
+      s.trades ??= [];
+      s.trades.push(tr);
+      if (admin && a.record === true) {
+        tr.recordedByAdmin = true;
+        msg = "Administrator recorded trade: " + executeTrade(s, tr, now);
+      } else
+        msg = `${teamName(s, from)} offered ${teamName(s, to)} a ${tr.loan ? "one-Test " : ""}trade`;
+      break;
+    }
+    case "respondTrade": {
+      let tr = (s.trades || []).find((x) => x.id === a.trade);
+      assert(
+        tr && tr.status === "proposed",
+        "That trade offer is no longer open",
+      );
+      assert(
+        admin || actor.team === tr.to,
+        "Only the receiving manager can respond",
+      );
+      if (a.accept === true) {
+        let w = tradingStatus(s, now);
+        assert(w.open, `Trades unavailable. ${w.reason}`);
+        let problem = tradeProblem(s, tr);
+        assert(!problem, problem);
+        msg = executeTrade(s, tr, now);
+      } else {
+        tr.status = "rejected";
+        tr.decidedAt = new Date(now).toISOString();
+        msg = `${teamName(s, tr.to)} declined a trade offer from ${teamName(s, tr.from)}`;
+      }
+      break;
+    }
+    case "cancelTrade": {
+      let tr = (s.trades || []).find((x) => x.id === a.trade);
+      assert(
+        tr && tr.status === "proposed",
+        "That trade offer is no longer open",
+      );
+      assert(
+        admin || actor.team === tr.from,
+        "Only the manager who made the offer can withdraw it",
+      );
+      tr.status = "cancelled";
+      tr.decidedAt = new Date(now).toISOString();
+      msg = `${teamName(s, tr.from)} withdrew a trade offer`;
+      break;
+    }
+    case "reverseTrade": {
+      needAdmin();
+      let tr = (s.trades || []).find((x) => x.id === a.trade);
+      assert(
+        tr && tr.status === "accepted" && !tr.loan,
+        "Only completed permanent trades can be reversed",
+      );
+      let w = tradingStatus(s, now);
+      assert(w.open, `Reversal unavailable. ${w.reason}`);
+      // players must still be where the trade put them
+      assert(
+        tr.give.every((id) => s.owner[id] === tr.to) &&
+          tr.get.every((id) => s.owner[id] === tr.from),
+        "Players have moved since this trade; reverse it with a new trade instead",
+      );
+      let after = { ...s.owner };
+      for (let id of tr.give) after[id] = tr.from;
+      for (let id of tr.get) after[id] = tr.to;
+      for (let t of [tr.from, tr.to])
+        assert(
+          canField(
+            s,
+            Object.keys(after).filter((id) => after[id] === t),
+          ),
+          `${teamName(s, t)} could not field a legal lineup after reversing`,
+        );
+      s.owner = after;
+      tr.status = "reversed";
+      tr.reversedAt = new Date(now).toISOString();
+      let text = `Administrator reversed trade: ${playerNames(s, tr.give)} back to ${teamName(s, tr.from)}, ${playerNames(s, tr.get)} back to ${teamName(s, tr.to)}`;
+      recordMove(s, now, "reversal", text);
+      let notes = afterOwnership(s, [tr.from, tr.to], now);
+      msg = text + (notes.length ? `. ${notes.join("; ")}` : "");
+      break;
+    }
+    case "returnLoan": {
+      needAdmin();
+      let tr = (s.trades || []).find((x) => x.id === a.trade);
+      assert(
+        tr && tr.loan && tr.status === "accepted",
+        "No active one-Test trade",
+      );
+      let m = s.matches.find((x) => x.id === tr.loanMatch);
+      assert(
+        m.status !== "live",
+        "Wait until the Test is finalised; players return automatically",
+      );
+      returnLoans(s, (x) => x.id === tr.id, now);
+      msg = "Administrator ended a one-Test trade early";
+      break;
+    }
+    case "clearOverride": {
+      needAdmin();
+      let m = match(),
+        p = player();
+      assert(m.status !== "final", "Final result locked");
+      delete m.overrides[p.id];
+      msg = `API override removed for ${p.name}`;
+      break;
+    }
+    case "publishReview": {
+      needAdmin();
+      let m = match();
+      assert(m.status !== "final" && m.review, "No pending import");
+      let r = m.review,
+        legacy = !Array.isArray(r.blocking);
+      assert(
+        legacy || !r.blocking.length,
+        "Scorecard structure problem: " +
+          (r.blocking || []).join("; ") +
+          ". Discard and use manual entry.",
+      );
+      assert(
+        !r.warnings.length || (!legacy && a.accept === true),
+        "Review has data warnings. Confirm 'Publish clean records' to skip flagged players, or use manual entry.",
+      );
+      let flagged = r.flagged || {},
+        applied = 0;
+      m.unresolved ??= {};
+      // A flagged player's stored figures may be out of date: keep them marked for
+      // review until the administrator corrects or confirms them.
+      for (let [id, reasons] of Object.entries(flagged))
+        if (s.players.some((p) => p.id === id)) m.unresolved[id] = reasons;
+      for (let [id, values] of Object.entries(r.stats)) {
+        if (flagged[id]) continue;
+        delete m.unresolved[id];
+        let keep = overrideFields(m.overrides[id]),
+          old = m.stats[id];
+        m.stats[id] = values.map((v, i) =>
+          keep.includes(i) && old ? old[i] : v,
+        );
+        applied++;
+      }
+      let skipped = Object.keys(flagged).length;
+      m.lastUpdate = {
+        at: new Date(now).toISOString(),
+        status: "published",
+        message: `${applied} players published${skipped ? `; ${skipped} flagged for manual entry` : ""}`,
+      };
+      m.review = null;
+      msg = `Test ${m.id} scorecard published${skipped ? ` (${skipped} players need manual entry)` : ""}`;
+      break;
+    }
+    case "reopenMatch": {
+      needAdmin();
+      let m = match();
+      assert(m.status === "final", "Only finalised Tests can be reopened");
+      let finals = s.matches.find((x) => x.id === 4);
+      assert(
+        m.id === 4 || finals.status === "pending",
+        "Regular-season Tests cannot be reopened once the finals have started, because the finals pairings would change. Correct the finals instead.",
+      );
+      m.status = "live";
+      msg = `Test ${m.id} reopened for corrections`;
+      break;
+    }
+    case "finalise": {
+      needAdmin();
+      let m = match();
+      assert(m.status === "live", "Open the Test first");
+      assert(!m.review, "Publish or discard the pending API review first");
+      assert(
+        s.teams.every((t) =>
+          (m.lineups[t.id] || []).every((id) => Object.hasOwn(m.stats, id)),
+        ),
+        "Enter or confirm stats for every selected player, including zero scores",
+      );
+      let open = Object.keys(m.unresolved || {}).filter((id) =>
+        s.teams.some((t) => (m.lineups[t.id] || []).includes(id)),
+      );
+      assert(
+        !open.length,
+        `Review flagged players before finalising: ${open.map((id) => s.players.find((p) => p.id === id)?.name || id).join(", ")}. Correct their statistics or confirm the current figures.`,
+      );
+      m.status = "final";
+      msg = `Test ${m.id} finalised`;
+      let back = returnLoans(s, (tr) => tr.loanMatch === m.id, now);
+      if (back)
+        msg += `; ${back} one-Test trade${back > 1 ? "s" : ""} returned`;
+      break;
+    }
+    case "discardReview": {
+      needAdmin();
+      let m = match();
+      m.review = null;
+      msg = "Import discarded";
+      break;
+    }
+    default:
+      throw new UserError("Unknown action");
+  }
+  s.activity.unshift({ at: new Date(now).toISOString(), message: msg });
+  s.activity = s.activity.slice(0, 100);
+  return s;
+}
+export function visible(s, actor, now = Date.now()) {
+  let v = structuredClone(s);
+  expireOffers(v, now);
+  if (actor.role !== "admin" && v.trades)
+    v.trades = v.trades.filter(
+      (tr) =>
+        ["accepted", "returned", "reversed"].includes(tr.status) ||
+        tr.from === actor.team ||
+        tr.to === actor.team,
+    );
+  for (let m of v.matches) {
+    if (actor.role !== "admin" && !locked(m)) {
+      m.lineups = Object.fromEntries(
+        Object.entries(m.lineups).filter(([id]) => Number(id) === actor.team),
+      );
+    }
+    if (actor.role !== "admin") {
+      delete m.review;
+      delete m.attempts;
+      delete m.apiId;
+      delete m.overrides;
+      delete m.unresolved;
+    }
+  }
+  return v;
+}

@@ -1,1 +1,18 @@
-{"name":"fsbciccc","version":"0.1.0","private":true,"type":"module","scripts":{"dev":"wrangler dev","deploy":"wrangler deploy","test":"node --test tests/*.test.mjs","local":"node local.mjs"},"devDependencies":{"wrangler":"^4.0.0"}}
+{
+  "name": "fsbciccc",
+  "version": "0.2.8",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node --test tests/*.test.mjs",
+    "local": "node local.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "4.171.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

@@ -1,43 +1,1249 @@
-import {labels,roles,countries,empty,score,order,squad,legal,locked,teamScore,ladder,fixtures,initial,apply,visible,parsePlayerImport,validatePlayerImport,validateSeriesImport} from './engine.js';
-const $=id=>document.getElementById(id), e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function safeGet(store,key){try{return store.getItem(key)}catch{return null}}
-function safeSet(store,key,value){try{store.setItem(key,value)}catch{}}
-function safeRemove(store,key){try{store.removeItem(key)}catch{}}
-const invitation=new URLSearchParams(location.hash.slice(1));const managerNames=['Ben','Rodney','Matt','Mitch'];
-const demo=new URLSearchParams(location.search).has('demo')||location.protocol==='file:';let token=safeGet(sessionStorage,'fs-token')||'',actor=null,s=null,version=-1,tab='Overview',matchId=1,teamId=1,search='',scorePlayer='',archive=[];let demoState=initial();
-const examples=[['Travis Head','AUS','Batter'],['Steven Smith','AUS','Batter'],['Marnus Labuschagne','AUS','Batter'],['Usman Khawaja','AUS','Batter'],['Alex Carey','AUS','Wicket-keeper / Batter'],['Cameron Green','AUS','All-rounder / Batter'],['Pat Cummins','AUS','Bowler'],['Mitchell Starc','AUS','Bowler'],['Josh Hazlewood','AUS','Bowler'],['Nathan Lyon','AUS','Bowler'],['Scott Boland','AUS','Bowler'],['Beau Webster','AUS','All-rounder'],['Kane Williamson','NZ','Batter'],['Tom Latham','NZ','Batter'],['Devon Conway','NZ','Batter'],['Daryl Mitchell','NZ','Batter'],['Rachin Ravindra','NZ','All-rounder / Batter'],['Tom Blundell','NZ','Wicket-keeper / Batter'],['Matt Henry','NZ','Bowler'],['Kyle Jamieson','NZ','Bowler'],['Will O’Rourke','NZ','Bowler'],['Mitchell Santner','NZ','All-rounder / Bowler'],['Glenn Phillips','NZ','All-rounder'],['Tim Seifert','NZ','Wicket-keeper / Batter'],['Will Young','NZ','Batter'],['Jacob Duffy','NZ','Bowler'],['Michael Bracewell','NZ','All-rounder'],['Ben Sears','NZ','Bowler']];
-if(demo){try{demoState=JSON.parse(safeGet(localStorage,'fs-demo'))||initial()}catch{}if(!demoState.players.length)demoState.players=examples.map(([name,country,role],i)=>({id:`demo-${i}`,name,country,role,apiId:''}))}
-function toast(msg,bad=false){let n=$('notice');n.textContent=msg;n.className=bad?'error':'';n.style.display='block';clearTimeout(toast.timer);toast.timer=setTimeout(()=>n.style.display='none',4500)}
-async function api(path,data){if(demo){if(path==='login'){actor={role:data.account==='admin'?'admin':'manager',team:Number(data.account)};return {token:'demo',actor}}if(path==='action'){if(data.type==='fetch')throw Error('Demo does not call external APIs');let copy=structuredClone(demoState);apply(copy,actor,data);demoState=copy;safeSet(localStorage,'fs-demo',JSON.stringify(copy));version++}return {state:visible(demoState,actor),actor,version}}let res=await fetch('/api/'+path,{method:data?'POST':'GET',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},...(data?{body:JSON.stringify(data)}:{})});let j=await res.json();if(!res.ok)throw Error(j.error||'Request failed');return j}
-async function load(renderNow=true){let j=await api('state');s=j.state;actor=j.actor;version=j.version;if(renderNow)render()}
-async function act(a){try{let j=await api('action',a);s=j.state;actor=j.actor;version=j.version;toast('Saved');render()}catch(err){toast(err.message,true)}}
-const admin=()=>actor?.role==='admin', team=t=>s.teams.find(x=>x.id===t), player=id=>s.players.find(p=>p.id===id), m=()=>s.matches.find(x=>x.id===matchId), chip=(v,cl='')=>`<span class="chip ${cl}">${e(v)}</span>`, btn=(t,a,cl='',disabled=false)=>`<button data-action="${e(JSON.stringify(a))}" class="${cl}" ${disabled?'disabled':''}>${e(t)}</button>`, name=t=>`<span class="teamdot" style="background:${e(team(t)?.color)}"></span>${e(team(t)?.name)}`, opts=(list,value)=>list.map(([v,n])=>`<option value="${e(v)}" ${String(v)===String(value)?'selected':''}>${e(n)}</option>`).join(''), field=(label,body)=>`<label>${label}${body}</label>`, inp=(n,v='',type='text',extra='')=>`<input name="${n}" value="${e(v)}" type="${type}" ${extra}>`, form=(id,body,button='Save')=>`<form data-form="${id}">${body}<button type="submit">${button}</button></form>`, matchSelect=()=>`<select id="match-select">${opts(s.matches.map(x=>[x.id,x.name]),matchId)}</select>`, teamSelect=()=>admin()?`<select id="team-select">${opts(s.teams.map(x=>[x.id,x.name]),teamId)}</select>`:'', table=(head,rows)=>`<div class="tablewrap"><table><thead><tr>${head.map(h=>`<th>${e(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
-function login(){ if(!demo&&invitation.has('invite'))return registration(); $('nav').innerHTML='';$('identity').textContent='';$('app').innerHTML=`<div class="card login"><h1>Competition sign in</h1><p class="muted">Managers access their own team. Administrator controls the competition.</p>${demo?'<div class="demo">Local demonstration · no external data or accounts. Choose any role; password not required.</div>':''}${form('login',`<div class="stack" style="margin-bottom:15px">${field('Account',`<select name="account">${opts([['admin','Administrator'],...demoState.teams.map(t=>[t.id,demo?`Team ${t.id} · ${t.name}`:managerNames[t.id-1]])],'admin')}</select>`)}${demo?'':field('Password',inp('password','','password','required autocomplete="current-password"'))}</div>`,'Sign in')}</div>`}
-function registration(){ $('nav').innerHTML='';$('identity').textContent='';let id=Number(invitation.get('team'));$('app').innerHTML=`<div class="card login"><h1>Set your password</h1><p>Invitation for ${e(managerNames[id-1]||'manager')}. Choose a unique password (at least 16 characters).</p>${form('register',field('Password',inp('password','','password','required minlength="16" maxlength="256" autocomplete="new-password"'))+field('Confirm password',inp('confirm','','password','required minlength="16" maxlength="256" autocomplete="new-password"')),'Activate account')}</div>`}
-function accountPanel(){return `<div class="card"><h2>Manager accounts</h2><p>Generate a private, single-use invitation valid for 48 hours. A reset invitation replaces the existing password only when redeemed, and then signs out old sessions.</p>${managerNames.map((n,i)=>`<div class="player"><div><strong>${e(n)}</strong><br><small id="account-status-${i+1}">Checking status…</small></div><button class="secondary" data-invite="${i+1}">Create invitation</button></div>`).join('')}<div id="invite-result"></div><button class="secondary" id="refresh-accounts">Refresh account status</button></div>`}
-async function refreshAccounts(){if(demo||!admin()||tab!=='Admin')return;try{let j=await api('accounts');for(let a of j.accounts){let el=$('account-status-'+a.team);if(el)el.textContent=(a.active?'Active':'Not registered')+(a.invited?' · Invitation pending':'')}}catch(err){toast(err.message,true)}}
-async function createInvitation(team){if(!confirm('Create a new invitation for '+managerNames[team-1]+'? Any earlier unused link will stop working.'))return;try{let j=await api('invite',{team});let url=location.origin+'/#team='+j.team+'&invite='+encodeURIComponent(j.invite);let el=$('invite-result');if(!el)return;el.innerHTML=`<p><strong>Private invitation for ${e(managerNames[team-1])}</strong> · Expires in 48 hours</p><input id="invite-link" readonly value="${e(url)}"><button id="copy-invite" class="secondary">Copy invitation link</button><p class="muted">Send only to this manager. Anyone with the link can set their password.</p>`;await refreshAccounts()}catch(err){toast(err.message,true)}}
-function passwordView(){return `<div class="card"><h1>Change password</h1>${form('password',field('Current password',inp('current','','password','required autocomplete="current-password"'))+field('New password (16+ characters)',inp('password','','password','required minlength="16" maxlength="256" autocomplete="new-password"'))+field('Confirm new password',inp('confirm','','password','required minlength="16" maxlength="256" autocomplete="new-password"')),'Change password')}</div>`}
-function matchCard(x){let f=fixtures(s,x.id);return `<div class="card"><div class="row between"><h3>${e(x.name)}</h3>${chip(x.status,x.status==='final'?'good':'')}</div><small>${e(x.start||'Dates to be confirmed')}${x.end?' – '+e(x.end):''}</small>${f.length?f.map(([a,b])=>`<div class="fixture"><div>${name(a)}<strong>${x.status==='pending'?'—':teamScore(s,x,a)}</strong></div><span>v</span><div>${name(b)}<strong>${x.status==='pending'?'—':teamScore(s,x,b)}</strong></div></div>`).join(''):'<p class="muted">Finals opponents determined after three rounds.</p>'}</div>`}
-function overview(){let done=s.matches.filter(x=>x.status==='final').length;return `<div class="hero"><small>FANTASY TEST SERIES</small><h1>${e(s.title)}</h1><p>Four Tests. Four fantasy teams. One champion.</p><div class="row">${chip('Draft: '+s.draft.status)} ${chip(done+'/4 Tests finalised')}</div></div><div class="grid"><div class="card"><small>Draft picks</small><div class="kpi">${s.draft.picks.length}/${s.squadSize*4}</div><div class="bar"><i style="width:${100*s.draft.picks.length/(s.squadSize*4)}%"></i></div></div><div class="card"><small>Player pool</small><div class="kpi">${s.players.length}</div></div><div class="card"><small>Active players / team</small><div class="kpi">4</div></div><div class="card"><small>Scheduled fetches / day</small><div class="kpi">${s.slots.length}</div><small>${s.slots.join(' · ')} Melbourne time</small></div></div><h2 class="section">Fixtures & scores</h2><div class="grid wide">${s.matches.map(matchCard).join('')}</div><h2 class="section">Ladder</h2>${ladderView()}<h2 class="section">Recent activity</h2><div class="card">${s.activity.slice(0,6).map(x=>`<div class="player"><span>${e(x.message)}</span><small>${e(new Date(x.at).toLocaleString())}</small></div>`).join('')||'<p class="muted">No activity yet.</p>'}</div>`}
-function draft(){let next=order(s)[s.draft.picks.length],chosen=new Set(s.draft.picks.map(x=>x.player)),pool=s.players.filter(p=>!chosen.has(p.id)&&`${p.name} ${p.country} ${p.role}`.toLowerCase().includes(search.toLowerCase()));return `<h1>Draft room</h1><p class="muted">${s.squadSize} rounds · ${e(s.draft.mode)} draft · one owner per player</p><div class="card"><div class="row between"><div>${chip(s.draft.status)}<h2 style="margin-top:8px">${next?e(team(next).name)+' on the clock':'Draft complete'}</h2><small>Pick ${Math.min(s.draft.picks.length+1,s.squadSize*4)} of ${s.squadSize*4}</small></div><div class="row">${admin()?(s.draft.status==='setup'?btn('Open draft',{type:'startDraft'}):['paused','live'].includes(s.draft.status)?btn(s.draft.status==='live'?'Pause':'Resume',{type:'pauseDraft'},'secondary'):'')+(s.draft.picks.length?btn('Undo last pick',{type:'undoPick'},'secondary'):''):''}</div></div></div><div class="card"><h2>Draft board</h2>${table(['Round',...s.draft.order.map(t=>team(t).name)],Array.from({length:s.squadSize},(_,r)=>[r+1,...s.draft.order.map(t=>{let p=s.draft.picks.filter(x=>x.team===t)[r];return p?e(player(p.player)?.name):'—'})]))}</div><div class="card"><div class="row between"><h2>Available players (${pool.length})</h2><input id="search" value="${e(search)}" placeholder="Search name, role or country"></div>${pool.map(p=>`<div class="player"><div><strong>${e(p.name)}</strong><br><small>${e(p.country)} · ${e(p.role)}</small></div>${btn('Draft',{type:'pick',team:next,player:p.id},'secondary',s.draft.status!=='live'||(!admin()&&actor.team!==next))}</div>`).join('')||'<p class="muted">No available players. Administrator can add players before opening the draft.</p>'}</div>`}
-function lineup(){let t=admin()?teamId:actor.team,x=m(),ids=x.lineups[t]||[],players=squad(s,t);return `<h1>Team selection</h1><div class="row section">${matchSelect()}${teamSelect()}</div><div class="card"><h2>${name(t)}</h2><p class="muted">Select 4 players: at least 2 batters and 1 bowler. One flexible slot.</p><p>${chip(locked(x)?'Locked':'Open',locked(x)?'warn':'good')} ${x.deadline?'Deadline: '+e(new Date(x.deadline).toLocaleString()):'Deadline not configured'}</p><form data-form="lineup">${players.map(p=>`<label class="player check"><input type="checkbox" name="ids" value="${e(p.id)}" ${ids.includes(p.id)?'checked':''} ${locked(x)?'disabled':''}><span style="flex:1"><strong>${e(p.name)}</strong><br><small>${e(p.country)} · ${e(p.role)}</small></span><span>${Object.hasOwn(x.stats,p.id)?score(x.stats[p.id],s.weights)+' pts':'—'}</span></label>`).join('')||'<p class="muted">Draft your squad first.</p>'}<p id="lineup-status">${ids.length}/4 selected · ${legal(s,ids)?'Legal lineup':'Select a legal lineup'}</p><button ${locked(x)||s.draft.status!=='complete'?'disabled':''}>Save lineup</button></form></div>`}
-function ladderView(){return `<div class="card">${table(['Rank','Team','W','L','D','For','Against','%','Pts'],ladder(s).map((t,i)=>[i+1,name(t.id),t.w,t.l,t.d,t.for,t.against,Number.isFinite(t.pct)?t.pct.toFixed(1):'∞',`<strong>${t.points}</strong>`]))}<small>Only finalised regular rounds count. 2 points per win; 1 per draw. Percentage breaks ties; equal percentage uses team ID provisionally.</small></div>`}
-function scoring(){let x=m(),p=player(scorePlayer)||s.players[0],vals=p?x.stats[p.id]||empty():empty();return `<h1>Scoring centre</h1><p class="muted">Review imported statistics or enter them manually. Manual entries are protected from API updates.</p><div class="row section">${matchSelect()}${chip(x.status)}</div><div class="grid wide"><div class="card"><h2>Match controls</h2><p>${x.lastUpdate?e(x.lastUpdate.status)+' · '+e(new Date(x.lastUpdate.at).toLocaleString()):'No API updates yet'}</p><small>${e(x.lastUpdate?.message||'')}</small><p>Lineups: ${Object.keys(x.lineups).length}/4 · ${Object.keys(x.stats).length} player records</p><div class="row">${btn('Open Test',{type:'openMatch',match:x.id},'secondary',x.status!=='pending')}${btn('Fetch scorecard',{type:'fetch',match:x.id},'secondary',x.status==='final'||!x.apiId)}${btn('Finalise result',{type:'finalise',match:x.id},'',x.status!=='live')}</div></div><div class="card"><h2>Automatic updates</h2><p>${chip(x.auto?'Enabled':'Disabled',x.auto?'good':'')} ${e(s.slots.join(' / '))}</p><small>Melbourne time · scheduled fetches only within Test dates. No external data in demo.</small></div></div>${x.review?`<div class="card"><h2>Pending API review</h2><p>${e(x.review.at)} · ${Object.keys(x.review.stats).length} player records</p>${x.review.warnings.map(w=>`<p class="chip warn">${e(w)}</p>`).join('')}${table(['Player','1st inn.','2nd inn.','Total'],Object.entries(x.review.stats).map(([id,v])=>[e(player(id)?.name),score(v.slice(0,7),s.weights),score(v.slice(7),s.weights),score(v,s.weights)]))}<div class="row">${btn('Publish validated import',{type:'publishReview',match:x.id},'',!!x.review.warnings.length)}${btn('Discard import',{type:'discardReview',match:x.id},'secondary')}</div></div>`:''}<div class="card"><h2>Manual player statistics</h2>${p?`<select id="score-player">${opts(s.players.map(p=>[p.id,p.name+' · '+p.country]),p.id)}</select><p>${chip(x.overrides[p.id]?'Manual override':'Not manually overridden')} ${x.overrides[p.id]?btn('Remove override',{type:'clearOverride',match:x.id,player:p.id},'secondary',x.status==='final'):''}</p><form data-form="stats"><div class="scoregrid"><small>Statistic</small><small>1st inn.</small><small>2nd inn.</small>${labels.map((l,i)=>`<span>${e(l)} <small>× ${s.weights[i]}</small></span>${inp('v'+i,vals[i],'number','min="0" max="2000" required')}${inp('v'+(i+7),vals[i+7],'number','min="0" max="2000" required')}`).join('')}</div><p>Fantasy points: <strong id="score-total">${score(vals,s.weights)}</strong></p><button ${x.status==='final'?'disabled':''}>Save manual statistics</button></form>`:'<p>Add players first.</p>'}</div><div class="card"><h2>Player scores</h2>${table(['Player','Points','Source'],s.players.filter(p=>Object.hasOwn(x.stats,p.id)).sort((a,b)=>score(x.stats[b.id],s.weights)-score(x.stats[a.id],s.weights)).map(p=>[e(p.name),score(x.stats[p.id],s.weights),x.overrides[p.id]?'Manual':'API']))}</div>`}
-function bulkImportView(){if(s.draft.status!=='setup')return '<p class="muted">Bulk import is locked after the draft starts.</p>';return `<div class="section" style="border-top:1px solid #dce5df;padding-top:18px"><h3>Bulk import players</h3><p class="muted">Paste three columns (Name, Country, Role) from Excel or Google Sheets, or upload a CSV. A fourth Provider ID column is optional. Maximum 200 players per import.</p><label>Upload CSV or TSV file<input type="file" id="player-import-file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain"></label><label>Player data<textarea id="player-import-text" rows="7" style="display:block;width:100%;box-sizing:border-box" placeholder="Name,Country,Role,Provider ID&#10;Example Player,Australia,Batter,&#10;Example Bowler,New Zealand,Bowler,"></textarea></label><div class="row"><button type="button" id="preview-players">Preview import</button></div><div id="player-import-preview" aria-live="polite"></div></div>`}
-let importPending=null;
-function previewPlayers(){let el=$('player-import-preview');if(!el)return;importPending=null;try{let rows=validatePlayerImport(s,parsePlayerImport($('player-import-text').value));importPending=rows;el.innerHTML=`<h3>${rows.length} players ready to import</h3>${table(['Name','Country','Role','Provider ID'],rows.map(p=>[e(p.name),e(p.country),e(p.role),e(p.apiId||'—')]))}<button type="button" id="commit-player-import">Import ${rows.length} players</button>`}catch(err){el.innerHTML=`<p role="alert" style="color:#a52b22">${e(err.message)}</p>`}}
-let seriesPending=null;
-function seriesImportView(){if(s.draft.status!=='setup')return '';return `<div class="card"><h2>Import series setup</h2><p class="muted">Load an FSBCICCC series JSON file with players and four Tests, or look up a series in CricAPI. Review before saving. Existing team names, scores and accounts are preserved. Import adds players and replaces the four pending Test settings; automatic fetching remains off.</p><div class="formgrid"><label>Series file<input type="file" id="series-file" accept=".json,application/json"></label><label>CricAPI series search<input id="series-query" placeholder="Australia New Zealand"></label><label>CricAPI series ID<input id="series-id" placeholder="Provider series UUID"></label></div><div class="row"><button id="series-search" type="button" class="secondary">Search CricAPI</button><button id="series-fetch" type="button" class="secondary">Fetch series and first-Test squad</button></div><div id="series-results"></div><p id="series-warnings" role="status" class="muted"></p><label>Series setup (editable JSON)<textarea id="series-json" rows="7" style="display:block;width:100%;box-sizing:border-box"></textarea></label><button id="series-preview" type="button">Preview series import</button><div id="series-preview-result" aria-live="polite"></div></div>`}
-function invalidateSeries(){seriesPending=null;let p=$('series-preview-result');if(p)p.innerHTML=''}
-function previewSeries(){let out=$('series-preview-result');if(!out)return;invalidateSeries();try{let raw=$('series-json').value;if(raw.length>100000)throw Error('Series file too large');let b=validateSeriesImport(s,JSON.parse(raw));seriesPending=b;out.innerHTML=`<h3>${e(b.title)}</h3><p>${b.players.length} new players; four pending Tests will be configured. Confirm roles and deadlines. Automatic fetches will remain disabled.</p>${table(['Test','Start','End','Deadline (device time)','Provider ID'],b.matches.map(m=>[e(m.name),e(m.start),e(m.end),e(new Date(m.deadline).toLocaleString()),e(m.apiId||'Not set')]))}${table(['Player','Country','Role'],b.players.map(p=>[e(p.name),e(p.country),e(p.role)]))}<button id="series-commit" type="button">Import reviewed series</button>`}catch(err){out.innerHTML=`<p role="alert" style="color:#a52b22">${e(err.message)}</p>`}}
-async function seriesLookup(kind,button){if(demo){toast('API lookup unavailable in demo',true);return}button.disabled=true;try{if(kind==='search'){let j=await api('setup-search',{query:$('series-query').value});let out=$('series-results');if(out)out.innerHTML=j.series.length?table(['Series','Start','Tests',''],j.series.map(x=>[e(x.name),e(x.startDate),e(x.test),`<button type="button" data-series-id="${e(x.id)}" class="secondary">Select</button>`])):'<p>No matching series found.</p>'}else{let j=await api('setup-series',{id:$('series-id').value.trim()});let box=$('series-json');if(box){box.value=JSON.stringify(j.bundle,null,2);$('series-warnings').textContent=j.warnings.join(' ');previewSeries()}}}catch(err){toast(err.message,true)}finally{button.disabled=false}}
-function weightsView(){let editable=s.matches.every(m=>m.status==='pending');if(!editable)return `${table(['Action','Points'],labels.map((l,i)=>[e(l),s.weights[i]]))}<p class="muted">Scoring is locked because a Test has opened. Historical results are not affected.</p>`;return `<p class="muted">Set points for this competition. Applies to both innings, all players and all Tests. Existing scores are recalculated; weights lock when the first Test opens. Historical archives are unchanged.</p>${form('weights',table(['Action','Points'],labels.map((l,i)=>[e(l),inp('weight'+i,s.weights[i],'number','required min="0" max="1000" step="1"')])),'Save scoring weights')}`}
-function adminView(){return `<h1>Competition administration</h1><p class="muted">Configure the competition before opening the draft. Match details and scheduled updates are independently configurable.</p><div class="card"><h2>Series & draft</h2>${form('settings',`<div class="formgrid">${field('Series title',inp('title',s.title,'text','required'))}${field('Squad size',`<select name="squadSize">${opts([[6,'6 players'],[7,'7 players']],s.squadSize)}</select>`)}${field('Draft mode',`<select name="mode">${opts([['snake','Snake'],['standard','Standard']],s.draft.mode)}</select>`)}${field('Draft order (team IDs)',inp('order',s.draft.order.join(','),'text','required'))}${s.teams.map(t=>field('Team '+t.id,inp('name'+t.id,t.name,'text','required'))).join('')}</div>`, 'Save series settings')}</div>${seriesImportView()}<div class="card"><h2>Player pool (${s.players.length})</h2>${form('player',`<div class="formgrid">${field('Name',inp('name','','text','required'))}${field('Country',`<select name="country">${opts(Object.entries(countries),'AUS')}</select>`)}${field('Role',`<select name="role">${opts(Object.keys(roles).map(x=>[x,x]),'Batter')}</select>`)}${field('Provider player ID (optional)',inp('apiId'))}</div>`,'Add player')}${bulkImportView()}<div class="section">${table(['Player','Country','Role',''],s.players.map(p=>[e(p.name),e(p.country),e(p.role),btn('Remove',{type:'removePlayer',player:p.id},'secondary',s.draft.status!=='setup')]))}</div></div><div class="card"><h2>Test configuration</h2>${matchSelect()}${form('match',`<div class="formgrid section">${field('Test / venue name',inp('name',m().name,'text','required'))}${field('Start date (Melbourne)',inp('start',m().start,'date'))}${field('End date (Melbourne)',inp('end',m().end,'date'))}${field('Selection deadline (your device time)',inp('deadline',m().deadline?new Date(Date.parse(m().deadline)-new Date(m().deadline).getTimezoneOffset()*60000).toISOString().slice(0,16):'','datetime-local'))}${field('CricAPI match ID',inp('apiId',m().apiId))}<label class="check"><input type="checkbox" name="auto" ${m().auto?'checked':''}>Enable scheduled fetches</label></div>`,'Save Test')}</div><div class="card"><h2>Update schedule</h2><p>Two daily fetches by default. An optional third slot can be enabled. Times are Melbourne local time.</p>${form('slots',`<div class="formgrid">${[0,1,2].map(i=>field('Update '+(i+1)+(i===2?' (optional)':''),inp('slot'+i,s.slots[i]||'','time',i<2?'required':''))).join('')}</div>`,'Save update schedule')}</div><div class="card"><h2>Scoring weights</h2>${weightsView()}</div>`}
-function archiveView(){return `<h1>Honour board</h1><p class="muted">Historical results imported from the two supplied Excel exports. Historical player-by-player data is not yet imported.</p>${archive.map(a=>`<div class="card"><small>${e(a.title)}</small><h2>🏆 ${e(a.champion)}</h2><div class="kpi">${e(a.final)}</div><h3 class="section">Final regular-season ladder</h3>${table(['Team','W','L','D','For','Against','%','Pts','Rank'],a.ladder.map(r=>r.map((v,i)=>e(i===6?Number(v).toFixed(1):v))))}<h3 class="section">Match results</h3>${table(['Venue','Round','Team 1','Score','Team 2','Score'],a.results.map(r=>r.map(e)))}<small>Source: ${e(a.source)}</small></div>`).join('')}`}
-function render(){if(!s||!actor)return login();$('identity').innerHTML=`${e(admin()?'Administrator':team(actor.team)?.name)}<br><button class="secondary" id="logout" style="padding:5px 9px;margin-top:5px">Sign out</button>`;let tabs=['Overview','Draft','My team','Ladder','Archive',...(admin()?['Scoring','Admin']:demo?[]:['Account'])];if(!tabs.includes(tab))tab='Overview';$('nav').innerHTML=tabs.map(t=>`<button data-tab="${e(t)}" class="${t===tab?'active':''}">${e(t)}</button>`).join('');$('app').innerHTML=(demo?'<div class="demo">Demonstration only · example players, local storage, no external API. <button class="secondary" id="reset-demo">Reset demo</button></div>':'')+({Overview:overview,Draft:draft,'My team':lineup,Ladder:()=>'<h1>Ladder</h1>'+ladderView(),Archive:archiveView,Scoring:scoring,Admin:()=> (demo?'':accountPanel())+adminView(),Account:passwordView}[tab])();if(tab==='Admin')refreshAccounts()}
-document.addEventListener('click',ev=>{let b=ev.target.closest('button');if(!b)return;if(b.id==='series-search'||b.id==='series-fetch'){seriesLookup(b.id==='series-search'?'search':'fetch',b);return}if(b.dataset.seriesId){$('series-id').value=b.dataset.seriesId;return}if(b.id==='series-preview'){previewSeries();return}if(b.id==='series-commit'){if(!seriesPending||!confirm('Import these players and replace the four pending Test settings?'))return;let bundle=seriesPending;seriesPending=null;b.disabled=true;act({type:'importSeries',bundle}).finally(()=>{if(document.contains(b)){b.disabled=false;previewSeries()}});return}if(b.id==='preview-players'){previewPlayers();return}if(b.id==='commit-player-import'){if(!importPending)return;const rows=importPending;importPending=null;b.disabled=true;act({type:'importPlayers',players:rows}).finally(()=>{if(document.contains(b)){b.disabled=false;previewPlayers()}});return}if(b.dataset.invite){createInvitation(Number(b.dataset.invite));return}if(b.id==='refresh-accounts'){refreshAccounts();return}if(b.id==='copy-invite'){let el=$('invite-link');if(el){el.select();navigator.clipboard.writeText(el.value).then(()=>toast('Copied')).catch(()=>toast('Select and copy the link manually',true))}return}if(b.dataset.tab){tab=b.dataset.tab;render()}if(b.dataset.action){let a=JSON.parse(b.dataset.action);if(['finalise','undoPick','discardReview'].includes(a.type)&&!confirm(b.textContent+'?'))return;act(a)}if(b.id==='logout'){safeRemove(sessionStorage,'fs-token');token='';actor=null;s=null;login()}if(b.id==='reset-demo'&&confirm('Reset all local demo data?')){safeRemove(localStorage,'fs-demo');location.reload()}});
-document.addEventListener('change',ev=>{let el=ev.target;if(el.id==='series-file'){let f=el.files?.[0];if(f){if(f.size>100000){toast('File exceeds 100 KB',true);return}f.text().then(t=>{let box=$('series-json');if(box){box.value=t;$('series-warnings').textContent='';previewSeries()}}).catch(()=>toast('Unable to read file',true))}return}if(el.id==='player-import-file'){let file=el.files?.[0];if(file){if(file.size>100000){toast('File exceeds 100 KB',true);return}file.text().then(t=>{let box=$('player-import-text');if(box){box.value=t;previewPlayers()}}).catch(()=>toast('Unable to read file',true))}return}if(el.id==='match-select'){matchId=Number(el.value);render()}if(el.id==='team-select'){teamId=Number(el.value);render()}if(el.id==='score-player'){scorePlayer=el.value;render()}if(el.name==='ids'){let ids=[...document.querySelectorAll('input[name=ids]:checked')].map(x=>x.value);$('lineup-status').textContent=ids.length+'/4 selected · '+(legal(s,ids)?'Legal lineup':'Not yet legal')}});
-document.addEventListener('input',ev=>{let el=ev.target;if(el.id==='series-json'){invalidateSeries();return}if(el.id==='player-import-text'){importPending=null;let p=$('player-import-preview');if(p)p.innerHTML='';return}if(el.id==='search'){search=el.value;let pos=el.selectionStart;render();$('search')?.focus();$('search')?.setSelectionRange(pos,pos)}if(/^v\d+$/.test(el.name)&&$('score-total'))$('score-total').textContent=score(Array.from({length:14},(_,i)=>Number(document.querySelector(`[name=v${i}]`).value)||0),s.weights)});
-document.addEventListener('submit',async ev=>{let f=ev.target;if(!f.dataset.form)return;ev.preventDefault();let d=new FormData(f),get=k=>d.get(k),type=f.dataset.form;try{if(type==='register'||type==='password'){if(get('password')!==get('confirm'))throw Error('Passwords do not match');let j=await api(type,type==='register'?{team:Number(invitation.get('team')),invite:invitation.get('invite'),password:get('password')}:{current:get('current'),password:get('password')});token=j.token;actor=j.actor;safeSet(sessionStorage,'fs-token',token);if(type==='register'){history.replaceState(null,'',location.pathname);invitation.delete('invite');invitation.delete('team')}tab='Overview';await load();toast('Password saved');return}if(type==='login'){let j=await api('login',{account:get('account'),password:get('password')||''});token=j.token;safeSet(sessionStorage,'fs-token',token);actor=j.actor;await load();return}let a={};switch(type){case 'weights':{let weights=labels.map((_,i)=>get('weight'+i));if(weights.some(v=>v===null||String(v).trim()===''))throw Error('Enter all seven scoring weights');if(!confirm('Save scoring weights for this series? All current player and team scores will use these values.'))return;a={type:'weights',weights:weights.map(Number)};break}case 'settings':a={type:'settings',title:get('title'),squadSize:Number(get('squadSize')),mode:get('mode'),order:get('order').split(',').map(Number),names:[1,2,3,4].map(i=>get('name'+i))};break;case 'player':a={type:'addPlayer',name:get('name'),country:get('country'),role:get('role'),apiId:get('apiId')};break;case 'match':a={type:'matchSettings',match:matchId,name:get('name'),start:get('start'),end:get('end'),deadline:get('deadline')?new Date(get('deadline')).toISOString():'',apiId:get('apiId'),auto:d.has('auto')};break;case 'slots':a={type:'slots',slots:[0,1,2].map(i=>get('slot'+i)).filter(Boolean)};break;case 'lineup':a={type:'lineup',match:matchId,team:admin()?teamId:actor.team,ids:d.getAll('ids')};break;case 'stats':a={type:'stats',match:matchId,player:scorePlayer||s.players[0].id,values:Array.from({length:14},(_,i)=>Number(get('v'+i)))};break}await act(a)}catch(err){toast(err.message,true)}});
-if(globalThis.FS_ARCHIVE){archive=globalThis.FS_ARCHIVE}else fetch('archive.json').then(r=>r.json()).then(a=>{archive=a;if(tab==='Archive'&&s)render()}).catch(()=>{});if(!demo&&invitation.has('invite')){token='';safeRemove(sessionStorage,'fs-token');login()}else if(token&&!demo)load().catch(()=>login());else login();setInterval(async()=>{if(!s||demo||!['Overview','Draft','Ladder'].includes(tab)||document.activeElement?.tagName==='INPUT')return;try{let j=await api('state');if(j.version!==version){s=j.state;version=j.version;render()}}catch{}},5000);
+import {
+  labels,
+  roles,
+  countries,
+  empty,
+  score,
+  order,
+  squad,
+  legal,
+  locked,
+  teamScore,
+  ladder,
+  fixtures,
+  initial,
+  apply,
+  visible,
+  parsePlayerImport,
+  validatePlayerImport,
+  validateSeriesImport,
+  overrideFields,
+  tradingStatus,
+  freeAgents,
+  activeLoan,
+  nextTest,
+} from "./engine.js";
+const $ = (id) => document.getElementById(id),
+  e = (v) =>
+    String(v ?? "").replace(
+      /[&<>"']/g,
+      (c) =>
+        ({
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          '"': "&quot;",
+          "'": "&#39;",
+        })[c],
+    );
+function safeGet(store, key) {
+  try {
+    return store.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function safeSet(store, key, value) {
+  try {
+    store.setItem(key, value);
+  } catch {}
+}
+function safeRemove(store, key) {
+  try {
+    store.removeItem(key);
+  } catch {}
+}
+const invitation = new URLSearchParams(location.hash.slice(1));
+const managerNames = ["Ben", "Rodney", "Matt", "Mitch"];
+const demo =
+  new URLSearchParams(location.search).has("demo") ||
+  location.protocol === "file:";
+// Sign-in persists on this device (managers 14 days, administrator 12 hours).
+const saveToken = (t) => {
+  safeSet(localStorage, "fs-token", t);
+  safeRemove(sessionStorage, "fs-token");
+};
+const clearToken = () => {
+  safeRemove(localStorage, "fs-token");
+  safeRemove(sessionStorage, "fs-token");
+};
+let token =
+    safeGet(localStorage, "fs-token") ||
+    safeGet(sessionStorage, "fs-token") ||
+    "",
+  actor = null,
+  s = null,
+  version = -1,
+  tab = "Overview",
+  matchId = 1,
+  teamId = 1,
+  search = "",
+  scorePlayer = "",
+  archive = [],
+  forcePick = false,
+  tradeWith = 0;
+let demoState = initial();
+const examples = [
+  ["Travis Head", "AUS", "Batter"],
+  ["Steven Smith", "AUS", "Batter"],
+  ["Marnus Labuschagne", "AUS", "Batter"],
+  ["Usman Khawaja", "AUS", "Batter"],
+  ["Alex Carey", "AUS", "Wicket-keeper / Batter"],
+  ["Cameron Green", "AUS", "All-rounder / Batter"],
+  ["Pat Cummins", "AUS", "Bowler"],
+  ["Mitchell Starc", "AUS", "Bowler"],
+  ["Josh Hazlewood", "AUS", "Bowler"],
+  ["Nathan Lyon", "AUS", "Bowler"],
+  ["Scott Boland", "AUS", "Bowler"],
+  ["Beau Webster", "AUS", "All-rounder"],
+  ["Kane Williamson", "NZ", "Batter"],
+  ["Tom Latham", "NZ", "Batter"],
+  ["Devon Conway", "NZ", "Batter"],
+  ["Daryl Mitchell", "NZ", "Batter"],
+  ["Rachin Ravindra", "NZ", "All-rounder / Batter"],
+  ["Tom Blundell", "NZ", "Wicket-keeper / Batter"],
+  ["Matt Henry", "NZ", "Bowler"],
+  ["Kyle Jamieson", "NZ", "Bowler"],
+  ["Will O’Rourke", "NZ", "Bowler"],
+  ["Mitchell Santner", "NZ", "All-rounder / Bowler"],
+  ["Glenn Phillips", "NZ", "All-rounder"],
+  ["Tim Seifert", "NZ", "Wicket-keeper / Batter"],
+  ["Will Young", "NZ", "Batter"],
+  ["Jacob Duffy", "NZ", "Bowler"],
+  ["Michael Bracewell", "NZ", "All-rounder"],
+  ["Ben Sears", "NZ", "Bowler"],
+];
+if (demo) {
+  try {
+    demoState = JSON.parse(safeGet(localStorage, "fs-demo")) || initial();
+  } catch {}
+  if (!demoState.players.length)
+    demoState.players = examples.map(([name, country, role], i) => ({
+      id: `demo-${i}`,
+      name,
+      country,
+      role,
+      apiId: "",
+    }));
+}
+function toast(msg, bad = false) {
+  let n = $("notice");
+  n.textContent = msg;
+  n.className = bad ? "error" : "";
+  n.style.display = "block";
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => (n.style.display = "none"), 4500);
+}
+async function api(path, data) {
+  if (demo) {
+    if (path === "login") {
+      actor = {
+        role: data.account === "admin" ? "admin" : "manager",
+        team: Number(data.account),
+      };
+      return { token: "demo", actor };
+    }
+    if (path === "action") {
+      if (data.type === "fetch")
+        throw Error("Demo does not call external APIs");
+      let copy = structuredClone(demoState);
+      apply(copy, actor, data);
+      demoState = copy;
+      safeSet(localStorage, "fs-demo", JSON.stringify(copy));
+      version++;
+    }
+    return { state: visible(demoState, actor), actor, version };
+  }
+  let res = await fetch("/api/" + path, {
+    method: data ? "POST" : "GET",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: "Bearer " + token,
+    },
+    ...(data ? { body: JSON.stringify(data) } : {}),
+  });
+  let j;
+  try {
+    j = await res.json();
+  } catch {
+    throw Error("Unexpected response from server (" + res.status + ")");
+  }
+  if (res.status === 401 && path !== "login" && path !== "password") {
+    clearToken();
+    token = "";
+    actor = null;
+    s = null;
+    login();
+    throw Error("Your session has ended. Please sign in again.");
+  }
+  if (!res.ok) throw Error(j.error || "Request failed");
+  return j;
+}
+async function load(renderNow = true) {
+  let j = await api("state");
+  s = j.state;
+  actor = j.actor;
+  version = j.version;
+  if (renderNow) render();
+}
+async function act(a) {
+  try {
+    let j = await api("action", a);
+    s = j.state;
+    actor = j.actor;
+    version = j.version;
+    toast("Saved");
+    render();
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+const admin = () => actor?.role === "admin",
+  team = (t) => s.teams.find((x) => x.id === t),
+  player = (id) => s.players.find((p) => p.id === id),
+  m = () => s.matches.find((x) => x.id === matchId),
+  chip = (v, cl = "") => `<span class="chip ${cl}">${e(v)}</span>`,
+  btn = (t, a, cl = "", disabled = false) =>
+    `<button data-action="${e(JSON.stringify(a))}" class="${cl}" ${disabled ? "disabled" : ""}>${e(t)}</button>`,
+  name = (t) =>
+    `<span class="teamdot" style="background:${e(team(t)?.color)}"></span>${e(team(t)?.name)}`,
+  opts = (list, value) =>
+    list
+      .map(
+        ([v, n]) =>
+          `<option value="${e(v)}" ${String(v) === String(value) ? "selected" : ""}>${e(n)}</option>`,
+      )
+      .join(""),
+  field = (label, body) => `<label>${label}${body}</label>`,
+  inp = (n, v = "", type = "text", extra = "") =>
+    `<input name="${n}" value="${e(v)}" type="${type}" ${extra}>`,
+  form = (id, body, button = "Save") =>
+    `<form data-form="${id}">${body}<button type="submit">${button}</button></form>`,
+  matchSelect = () =>
+    `<select id="match-select">${opts(
+      s.matches.map((x) => [x.id, x.name]),
+      matchId,
+    )}</select>`,
+  teamSelect = () =>
+    admin()
+      ? `<select id="team-select">${opts(
+          s.teams.map((x) => [x.id, x.name]),
+          teamId,
+        )}</select>`
+      : "",
+  table = (head, rows) =>
+    `<div class="tablewrap"><table><thead><tr>${head.map((h) => `<th>${e(h)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+function login() {
+  if (!demo && invitation.has("invite")) return registration();
+  $("nav").innerHTML = "";
+  $("identity").textContent = "";
+  $("app").innerHTML =
+    `<div class="card login"><h1>Competition sign in</h1><p class="muted">Managers access their own team. Administrator controls the competition.</p>${demo ? '<div class="demo">Local demonstration · no external data or accounts. Choose any role; password not required.</div>' : ""}${form("login", `<div class="stack" style="margin-bottom:15px">${field("Account", `<select name="account">${opts([["admin", "Administrator"], ...demoState.teams.map((t) => [t.id, demo ? `Team ${t.id} · ${t.name}` : managerNames[t.id - 1]])], "admin")}</select>`)}${demo ? "" : field("Password", inp("password", "", "password", 'required autocomplete="current-password"'))}</div>`, "Sign in")}</div>`;
+}
+function registration() {
+  $("nav").innerHTML = "";
+  $("identity").textContent = "";
+  let id = Number(invitation.get("team"));
+  $("app").innerHTML =
+    `<div class="card login"><h1>Set your password</h1><p>Invitation for ${e(managerNames[id - 1] || "manager")}. Choose a unique password (at least 16 characters).</p>${form("register", field("Password", inp("password", "", "password", 'required minlength="16" maxlength="256" autocomplete="new-password"')) + field("Confirm password", inp("confirm", "", "password", 'required minlength="16" maxlength="256" autocomplete="new-password"')), "Activate account")}</div>`;
+}
+function accountPanel() {
+  return `<div class="card"><h2>Manager accounts</h2><p>Generate a private, single-use invitation valid for 48 hours. A reset invitation replaces the existing password only when redeemed, and then signs out old sessions.</p>${managerNames.map((n, i) => `<div class="player"><div><strong>${e(n)}</strong><br><small id="account-status-${i + 1}">Checking status…</small></div><button class="secondary" data-invite="${i + 1}">Create invitation</button></div>`).join("")}<div id="invite-result"></div><button class="secondary" id="refresh-accounts">Refresh account status</button></div>`;
+}
+async function refreshAccounts() {
+  if (demo || !admin() || tab !== "Admin") return;
+  try {
+    let j = await api("accounts");
+    for (let a of j.accounts) {
+      let el = $("account-status-" + a.team);
+      if (el)
+        el.textContent =
+          (a.active ? "Active" : "Not registered") +
+          (a.invited ? " · Invitation pending" : "");
+    }
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+async function createInvitation(team) {
+  if (
+    !confirm(
+      "Create a new invitation for " +
+        managerNames[team - 1] +
+        "? Any earlier unused link will stop working.",
+    )
+  )
+    return;
+  try {
+    let j = await api("invite", { team });
+    let url =
+      location.origin +
+      "/#team=" +
+      j.team +
+      "&invite=" +
+      encodeURIComponent(j.invite);
+    let el = $("invite-result");
+    if (!el) return;
+    el.innerHTML = `<p><strong>Private invitation for ${e(managerNames[team - 1])}</strong> · Expires in 48 hours</p><input id="invite-link" readonly value="${e(url)}"><button id="copy-invite" class="secondary">Copy invitation link</button><p class="muted">Send only to this manager. Anyone with the link can set their password.</p>`;
+    await refreshAccounts();
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+function passwordView() {
+  return `<div class="card"><h1>Change password</h1>${form("password", field("Current password", inp("current", "", "password", 'required autocomplete="current-password"')) + field("New password (16+ characters)", inp("password", "", "password", 'required minlength="16" maxlength="256" autocomplete="new-password"')) + field("Confirm new password", inp("confirm", "", "password", 'required minlength="16" maxlength="256" autocomplete="new-password"')), "Change password")}</div>`;
+}
+function matchCard(x) {
+  let f = fixtures(s, x.id);
+  return `<div class="card"><div class="row between"><h3>${e(x.name)}</h3>${chip(x.status, x.status === "final" ? "good" : "")}</div><small>${e(x.start || "Dates to be confirmed")}${x.end ? " – " + e(x.end) : ""}</small>${f.length ? f.map(([a, b]) => `<div class="fixture"><div>${name(a)}<strong>${x.status === "pending" ? "—" : teamScore(s, x, a)}</strong></div><span>v</span><div>${name(b)}<strong>${x.status === "pending" ? "—" : teamScore(s, x, b)}</strong></div></div>`).join("") : '<p class="muted">Finals opponents determined after three rounds.</p>'}</div>`;
+}
+function overview() {
+  let done = s.matches.filter((x) => x.status === "final").length;
+  return `<div class="hero"><small>FANTASY TEST SERIES</small><h1>${e(s.title)}</h1><p>Four Tests. Four fantasy teams. One champion.</p><div class="row">${chip("Draft: " + s.draft.status)} ${chip(done + "/4 Tests finalised")}</div></div><div class="grid"><div class="card"><small>Draft picks</small><div class="kpi">${s.draft.picks.length}/${s.squadSize * 4}</div><div class="bar"><i style="width:${(100 * s.draft.picks.length) / (s.squadSize * 4)}%"></i></div></div><div class="card"><small>Player pool</small><div class="kpi">${s.players.length}</div></div><div class="card"><small>Active players / team</small><div class="kpi">4</div></div><div class="card"><small>Scheduled fetches / day</small><div class="kpi">${s.slots.length}</div><small>${s.slots.join(" · ")} Melbourne time</small></div></div><h2 class="section">Fixtures & scores</h2><div class="grid wide">${s.matches.map(matchCard).join("")}</div><h2 class="section">Ladder</h2>${ladderView()}<h2 class="section">Recent activity</h2><div class="card">${
+    s.activity
+      .slice(0, 6)
+      .map(
+        (x) =>
+          `<div class="player"><span>${e(x.message)}</span><small>${e(new Date(x.at).toLocaleString())}</small></div>`,
+      )
+      .join("") || '<p class="muted">No activity yet.</p>'
+  }</div>`;
+}
+function draft() {
+  let next = order(s)[s.draft.picks.length],
+    chosen = new Set(s.draft.picks.map((x) => x.player)),
+    pool = s.players.filter(
+      (p) =>
+        !chosen.has(p.id) &&
+        `${p.name} ${p.country} ${p.role}`
+          .toLowerCase()
+          .includes(search.toLowerCase()),
+    );
+  let force = admin() && forcePick;
+  return `<h1>Draft room</h1><p class="muted">${s.squadSize} rounds · ${e(s.draft.mode)} draft · one owner per player</p><div class="card"><div class="row between"><div>${chip(s.draft.status)}<h2 style="margin-top:8px">${next ? e(team(next).name) + " on the clock" : "Draft complete"}</h2><small>Pick ${Math.min(s.draft.picks.length + 1, s.squadSize * 4)} of ${s.squadSize * 4}</small></div><div class="row">${admin() ? (s.draft.status === "setup" ? btn("Open draft", { type: "startDraft" }) : ["paused", "live"].includes(s.draft.status) ? btn(s.draft.status === "live" ? "Pause" : "Resume", { type: "pauseDraft" }, "secondary") : "") + (s.draft.picks.length ? btn("Undo last pick", { type: "undoPick" }, "secondary") : "") : ""}</div></div></div><div class="card"><h2>Draft board</h2>${table(
+    ["Round", ...s.draft.order.map((t) => team(t).name)],
+    Array.from({ length: s.squadSize }, (_, r) => [
+      r + 1,
+      ...s.draft.order.map((t) => {
+        let p = s.draft.picks.filter((x) => x.team === t)[r];
+        return p ? e(player(p.player)?.name) : "—";
+      }),
+    ]),
+  )}</div><div class="card"><div class="row between"><h2>Available players (${pool.length})</h2><input id="search" value="${e(search)}" placeholder="Search name, role or country"></div>${admin() && s.draft.status === "live" ? `<label class="check"><input type="checkbox" id="force-pick" ${force ? "checked" : ""}>Override lineup check (only if the draft is stuck)</label>` : ""}${pool.map((p) => `<div class="player"><div><strong>${e(p.name)}</strong><br><small>${e(p.country)} · ${e(p.role)}</small></div>${btn("Draft", { type: "pick", team: next, player: p.id, ...(force ? { force: true } : {}) }, "secondary", s.draft.status !== "live" || (!admin() && actor.team !== next))}</div>`).join("") || '<p class="muted">No available players. Administrator can add players before opening the draft.</p>'}</div>`;
+}
+function lineup() {
+  let t = admin() ? teamId : actor.team,
+    x = m(),
+    ids = x.lineups[t] || [],
+    players = squad(s, t),
+    // administrators can still enter a lineup after the deadline until the Test opens
+    closed = locked(x) && !(admin() && x.status === "pending"),
+    late = locked(x) && x.status === "pending";
+  return `<h1>Team selection</h1><div class="row section">${matchSelect()}${teamSelect()}</div><div class="card"><h2>${name(t)}</h2><p class="muted">Select 4 players: at least 2 batters and 1 bowler. One flexible slot.</p><p>${chip(locked(x) ? "Locked" : "Open", locked(x) ? "warn" : "good")} ${x.deadline ? "Deadline: " + e(new Date(x.deadline).toLocaleString()) : "Deadline not configured"}</p><form data-form="lineup">${players.map((p) => `<label class="player check"><input type="checkbox" name="ids" value="${e(p.id)}" ${ids.includes(p.id) ? "checked" : ""} ${closed ? "disabled" : ""}><span style="flex:1"><strong>${e(p.name)}</strong>${loanNote(p.id)}<br><small>${e(p.country)} · ${e(p.role)}</small></span><span>${Object.hasOwn(x.stats, p.id) ? score(x.stats[p.id], s.weights) + " pts" : "—"}</span></label>`).join("") || '<p class="muted">Draft your squad first.</p>'}<p id="lineup-status">${ids.length}/4 selected · ${legal(s, ids) ? "Legal lineup" : "Select a legal lineup"}</p>${late ? `<p class="muted">${admin() ? "Deadline passed: as administrator you can still enter this lineup until the Test opens. If a team has no lineup, opening the Test reuses its previous one." : "Deadline passed. If you have no lineup, your previous Test lineup is reused; otherwise ask the administrator."}</p>` : ""}<button ${closed || s.draft.status !== "complete" ? "disabled" : ""}>Save lineup</button></form></div>`;
+}
+const names = (ids) => ids.map((id) => e(player(id)?.name || id)).join(", ");
+const loanNote = (id) => {
+  let l = activeLoan(s, id);
+  return l ? ` ${chip(`On loan for Test ${l.loanMatch}`, "warn")}` : "";
+};
+const incoming = () =>
+  (s.trades || []).filter(
+    (tr) => tr.status === "proposed" && (admin() ? true : tr.to === actor.team),
+  ).length;
+const enableIf = (html, ok) =>
+  html.replace(
+    '<button type="submit">',
+    `<button type="submit" ${ok ? "" : "disabled"}>`,
+  );
+function tradesView() {
+  let head = "<h1>Trades and swaps</h1>";
+  if (s.draft.status !== "complete")
+    return head + '<p class="muted">Available once the draft is complete.</p>';
+  let t = admin() ? teamId : actor.team,
+    w = tradingStatus(s),
+    mine = squad(s, t),
+    others = s.teams.filter((x) => x.id !== t);
+  if (!others.some((x) => x.id === tradeWith)) tradeWith = others[0].id;
+  let theirs = squad(s, tradeWith).filter((p) => !activeLoan(s, p.id)),
+    free = freeAgents(s),
+    next = nextTest(s),
+    trades = s.trades || [],
+    open = trades.filter((tr) => tr.status === "proposed"),
+    shown = admin() ? open : open.filter((tr) => tr.from === t || tr.to === t),
+    releasable = mine.filter((p) => !activeLoan(s, p.id));
+  const offer = (tr) =>
+    `<div class="player"><div><strong>${name(tr.from)}</strong> gives ${names(tr.give)}<br><strong>${name(tr.to)}</strong> gives ${names(tr.get)}<br><small>${tr.loan ? "One Test only · " : ""}Offered ${e(new Date(tr.proposedAt).toLocaleString())}${tr.expiresAt ? ` · Expires ${e(new Date(tr.expiresAt).toLocaleString())}` : ""}</small></div><div class="row">${
+      admin() || tr.to === t
+        ? btn(
+            "Accept",
+            { type: "respondTrade", trade: tr.id, accept: true },
+            "",
+            !w.open,
+          ) +
+          btn(
+            "Decline",
+            { type: "respondTrade", trade: tr.id, accept: false },
+            "secondary",
+          )
+        : ""
+    }${admin() || tr.from === t ? btn("Withdraw", { type: "cancelTrade", trade: tr.id }, "secondary") : ""}</div></div>`;
+  const done = trades
+    .filter((tr) => ["accepted", "returned", "reversed"].includes(tr.status))
+    .slice()
+    .reverse();
+  const pick = (list, field) =>
+    list
+      .map(
+        (p) =>
+          `<label class="player check"><input type="checkbox" name="${field}" value="${e(p.id)}"><span>${e(p.name)}<br><small>${e(p.role)}</small></span></label>`,
+      )
+      .join("") || '<p class="muted">No tradeable players.</p>';
+  return `${head}<div class="row section">${teamSelect()}${chip(w.open ? "Open" : "Closed", w.open ? "good" : "warn")}</div><p class="muted">${e(w.reason)}. Swaps and trades close at each Test's selection deadline and reopen when that Test is finalised. Points always stay with the team that selected the player for that Test.</p><div class="card"><h2>Trade offers${shown.length ? ` (${shown.length})` : ""}</h2>${shown.map(offer).join("") || '<p class="muted">No open offers.</p>'}</div><div class="card"><h2>Swap with an undrafted player</h2>${
+    free.length && releasable.length
+      ? enableIf(
+          form(
+            "swap",
+            `<div class="formgrid">${field(
+              "Release",
+              `<select name="drop">${opts(
+                releasable.map((p) => [p.id, `${p.name} · ${p.role}`]),
+                "",
+              )}</select>`,
+            )}${field(
+              "Sign",
+              `<select name="add">${opts(
+                free.map((p) => [p.id, `${p.name} · ${p.country} · ${p.role}`]),
+                "",
+              )}</select>`,
+            )}</div>`,
+            "Swap players",
+          ),
+          w.open,
+        )
+      : '<p class="muted">No undrafted players available.</p>'
+  }</div><div class="card"><h2>${admin() ? "Propose or record a trade" : "Propose a trade"}</h2><label>Trade with<select id="trade-with">${opts(
+    others.map((x) => [x.id, x.name]),
+    tradeWith,
+  )}</select></label>${enableIf(
+    form(
+      "trade",
+      `<div class="grid wide"><div><h3>${e(team(t).name)} gives</h3>${pick(releasable, "give")}</div><div><h3>${e(team(tradeWith).name)} gives</h3>${pick(theirs, "get")}</div></div><label class="check"><input type="checkbox" name="loan">One Test only: players go back after ${e(next?.name || "the next Test")} is finalised</label>${field(
+        "Offer expires",
+        `<select name="expiry">${opts(
+          [
+            ["24h", "In 24 hours"],
+            ["48h", "In 48 hours"],
+            [
+              "deadline",
+              `At the ${next?.name || "next Test"} selection deadline`,
+            ],
+          ],
+          "48h",
+        )}</select>`,
+      )}<p class="muted">Offers always close by the next selection deadline at the latest.</p>${admin() ? '<label class="check"><input type="checkbox" name="record">Record as agreed now (both managers have already agreed)</label>' : ""}<p class="muted">Uneven trades (for example 2 for 1) are allowed if both teams can still field a legal four.</p>`,
+      admin() ? "Submit trade" : "Send offer",
+    ),
+    w.open,
+  )}</div><div class="card"><h2>Current squads</h2>${s.teams
+    .map(
+      (x) =>
+        `<h3>${name(x.id)}</h3><p>${
+          squad(s, x.id)
+            .map((p) => e(p.name) + loanNote(p.id))
+            .join(", ") || "—"
+        }</p>`,
+    )
+    .join("")}</div>${
+    admin() && done.length
+      ? `<div class="card"><h2>Completed trades</h2>${done
+          .map(
+            (tr) =>
+              `<div class="player"><div>${name(tr.from)} ↔ ${name(tr.to)}<br><small>${names(tr.give)} for ${names(tr.get)} · ${e(tr.loan ? `one Test (Test ${tr.loanMatch})` : "permanent")} · ${e(tr.status)}</small></div>${
+                tr.status === "accepted"
+                  ? tr.loan
+                    ? btn(
+                        "End early",
+                        { type: "returnLoan", trade: tr.id },
+                        "secondary",
+                      )
+                    : btn(
+                        "Reverse",
+                        { type: "reverseTrade", trade: tr.id },
+                        "secondary",
+                        !w.open,
+                      )
+                  : ""
+              }</div>`,
+          )
+          .join("")}</div>`
+      : ""
+  }<div class="card"><h2>History</h2>${
+    (s.moves || [])
+      .slice(0, 30)
+      .map(
+        (x) =>
+          `<div class="player"><span>${e(x.text)}</span><small>${e(new Date(x.at).toLocaleString())}</small></div>`,
+      )
+      .join("") || '<p class="muted">No swaps or trades yet.</p>'
+  }</div>`;
+}
+function ladderView() {
+  return `<div class="card">${table(
+    ["Rank", "Team", "W", "L", "D", "For", "Against", "%", "Pts"],
+    ladder(s).map((t, i) => [
+      i + 1,
+      name(t.id),
+      t.w,
+      t.l,
+      t.d,
+      t.for,
+      t.against,
+      Number.isFinite(t.pct) ? t.pct.toFixed(1) : "∞",
+      `<strong>${t.points}</strong>`,
+    ]),
+  )}<small>Only finalised regular rounds count. 2 points per win; 1 per draw. Percentage breaks ties; equal percentage uses team ID provisionally.</small></div>`;
+}
+function scoring() {
+  let x = m(),
+    p = player(scorePlayer) || s.players[0],
+    vals = p ? x.stats[p.id] || empty() : empty();
+  return `<h1>Scoring centre</h1><p class="muted">Review imported statistics or enter them manually. Fields you change manually are protected from later API updates; other fields still update.</p><div class="row section">${matchSelect()}${chip(x.status)}</div><div class="grid wide"><div class="card"><h2>Match controls</h2><p>${x.lastUpdate ? e(x.lastUpdate.status) + " · " + e(new Date(x.lastUpdate.at).toLocaleString()) : "No API updates yet"}</p><small>${e(x.lastUpdate?.message || "")}</small><p>Lineups: ${Object.keys(x.lineups).length}/4 · ${Object.keys(x.stats).length} player records</p><div class="row">${btn("Open Test", { type: "openMatch", match: x.id }, "secondary", x.status !== "pending")}${btn("Fetch scorecard", { type: "fetch", match: x.id }, "secondary", x.status === "final" || !x.apiId)}${x.status === "final" ? btn("Reopen for corrections", { type: "reopenMatch", match: x.id }, "secondary") : btn("Finalise result", { type: "finalise", match: x.id }, "", x.status !== "live")}</div></div><div class="card"><h2>Automatic updates</h2><p>${chip(x.auto ? "Enabled" : "Disabled", x.auto ? "good" : "")} ${e((x.slots || s.slots).join(" / "))}${x.slots ? " (this Test)" : ""}</p><small>Melbourne time · scheduled fetches only within Test dates. No external data in demo.</small></div></div>${
+    x.review ? reviewView(x) : ""
+  }${unresolvedView(x)}<div class="card"><h2>Manual player statistics</h2>${
+    p
+      ? `<select id="score-player">${opts(
+          s.players.map((p) => [p.id, p.name + " · " + p.country]),
+          p.id,
+        )}</select><p>${chip(x.overrides[p.id] ? `Manual override: ${overrideFields(x.overrides[p.id]).length} of 14 fields` : "Not manually overridden")} ${x.overrides[p.id] ? btn("Remove override", { type: "clearOverride", match: x.id, player: p.id }, "secondary", x.status === "final") : ""}</p><form data-form="stats"><div class="scoregrid"><small>Statistic</small><small>1st inn.</small><small>2nd inn.</small>${labels.map((l, i) => `<span>${e(l)} <small>× ${s.weights[i]}</small></span>${inp("v" + i, vals[i], "number", 'min="0" max="2000" required')}${inp("v" + (i + 7), vals[i + 7], "number", 'min="0" max="2000" required')}`).join("")}</div><p>Fantasy points: <strong id="score-total">${score(vals, s.weights)}</strong></p><button ${x.status === "final" ? "disabled" : ""}>Save manual statistics</button></form>`
+      : "<p>Add players first.</p>"
+  }</div><div class="card"><h2>Player scores</h2>${table(
+    ["Player", "Points", "Source"],
+    s.players
+      .filter((p) => Object.hasOwn(x.stats, p.id))
+      .sort(
+        (a, b) =>
+          score(x.stats[b.id], s.weights) - score(x.stats[a.id], s.weights),
+      )
+      .map((p) => [
+        e(p.name),
+        score(x.stats[p.id], s.weights),
+        x.overrides[p.id]
+          ? overrideFields(x.overrides[p.id]).length === 14
+            ? "Manual"
+            : "API + manual"
+          : "API",
+      ]),
+  )}</div>`;
+}
+function unresolvedView(x) {
+  let list = Object.entries(x.unresolved || {});
+  if (!list.length) return "";
+  let selected = new Set(Object.values(x.lineups).flat());
+  return `<div class="card"><h2>Flagged players to review (${list.length})</h2><p class="muted">These players were skipped by an API publish, so their stored figures may be out of date. Correct them under Manual player statistics, or confirm the current figures. Selected players must be reviewed before the Test can be finalised.</p>${list
+    .map(
+      ([id, reasons]) =>
+        `<div class="player"><div><strong>${e(player(id)?.name || id)}</strong>${selected.has(id) ? " " + chip("Selected", "warn") : ""}<br><small>${e((reasons || []).join("; "))}</small><br><small>Stored points: ${Object.hasOwn(x.stats, id) ? score(x.stats[id], s.weights) : "none"}</small></div>${btn("Confirm current figures", { type: "confirmFlag", match: x.id, player: id }, "secondary", x.status === "final" || !Object.hasOwn(x.stats, id))}</div>`,
+    )
+    .join("")}</div>`;
+}
+function reviewView(x) {
+  let r = x.review,
+    flagged = r.flagged || {},
+    blocking = r.blocking || [],
+    legacy = !Array.isArray(r.blocking),
+    canAccept = !legacy && !blocking.length,
+    n = Object.keys(flagged).length;
+  return `<div class="card"><h2>Pending API review</h2><p>${e(new Date(r.at).toLocaleString())} · ${Object.keys(r.stats).length} player records</p>${blocking.length ? `<p><strong>Scorecard structure problems (cannot publish):</strong></p>${blocking.map((w) => `<p class="chip warn">${e(w)}</p>`).join("")}` : ""}${r.warnings
+    .filter((w) => !blocking.includes(w))
+    .map((w) => `<p class="chip warn">${e(w)}</p>`)
+    .join("")}${table(
+    ["Player", "1st inn.", "2nd inn.", "Total", "Status"],
+    Object.entries(r.stats).map(([id, v]) => [
+      e(player(id)?.name),
+      score(v.slice(0, 7), s.weights),
+      score(v.slice(7), s.weights),
+      score(v, s.weights),
+      flagged[id]
+        ? "<strong>Manual entry needed</strong>"
+        : x.overrides[id]
+          ? "Manual fields kept"
+          : "Ready",
+    ]),
+  )}<div class="row">${!r.warnings.length ? btn("Publish validated import", { type: "publishReview", match: x.id }) : canAccept ? btn(`Publish clean records${n ? ` (skip ${n} flagged)` : ""}`, { type: "publishReview", match: x.id, accept: true }) : btn("Publish validated import", { type: "publishReview", match: x.id }, "", true)}${btn("Discard import", { type: "discardReview", match: x.id }, "secondary")}</div>${r.warnings.length && canAccept ? '<p class="muted">Flagged players are not changed: enter their statistics manually. Players not in the pool and substitute fielders are ignored.</p>' : ""}</div>`;
+}
+function bulkImportView() {
+  return `<div class="section" style="border-top:1px solid #dce5df;padding-top:18px"><h3>Bulk import players</h3>${s.draft.status !== "setup" ? '<p class="muted">The draft has started: new players join as undrafted players that managers can sign with a swap.</p>' : ""}<p class="muted">Paste three columns (Name, Country, Role) from Excel or Google Sheets, or upload a CSV. A fourth Provider ID column is optional. Maximum 200 players per import.</p><label>Upload CSV or TSV file<input type="file" id="player-import-file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain"></label><label>Player data<textarea id="player-import-text" rows="7" style="display:block;width:100%;box-sizing:border-box" placeholder="Name,Country,Role,Provider ID&#10;Example Player,Australia,Batter,&#10;Example Bowler,New Zealand,Bowler,"></textarea></label><div class="row"><button type="button" id="preview-players">Preview import</button></div><div id="player-import-preview" aria-live="polite"></div></div>`;
+}
+let importPending = null;
+function previewPlayers() {
+  let el = $("player-import-preview");
+  if (!el) return;
+  importPending = null;
+  try {
+    let rows = validatePlayerImport(
+      s,
+      parsePlayerImport($("player-import-text").value),
+    );
+    importPending = rows;
+    el.innerHTML = `<h3>${rows.length} players ready to import</h3>${table(
+      ["Name", "Country", "Role", "Provider ID"],
+      rows.map((p) => [e(p.name), e(p.country), e(p.role), e(p.apiId || "—")]),
+    )}<button type="button" id="commit-player-import">Import ${rows.length} players</button>`;
+  } catch (err) {
+    el.innerHTML = `<p role="alert" style="color:#a52b22">${e(err.message)}</p>`;
+  }
+}
+let seriesPending = null;
+function seriesImportView() {
+  if (s.draft.status !== "setup") return "";
+  return `<div class="card"><h2>Import series setup</h2><p class="muted">Load an FSBCICCC series JSON file with players and four Tests, or look up a series in CricAPI. Review before saving. Existing team names, scores and accounts are preserved. Import adds players and replaces the four pending Test settings; automatic fetching remains off.</p><div class="formgrid"><label>Series file<input type="file" id="series-file" accept=".json,application/json"></label><label>CricAPI series search<input id="series-query" placeholder="Australia New Zealand"></label><label>CricAPI series ID<input id="series-id" placeholder="Provider series UUID"></label></div><div class="row"><button id="series-search" type="button" class="secondary">Search CricAPI</button><button id="series-fetch" type="button" class="secondary">Fetch series and first-Test squad</button></div><div id="series-results"></div><p id="series-warnings" role="status" class="muted"></p><label>Series setup (editable JSON)<textarea id="series-json" rows="7" style="display:block;width:100%;box-sizing:border-box"></textarea></label><button id="series-preview" type="button">Preview series import</button><div id="series-preview-result" aria-live="polite"></div></div>`;
+}
+function invalidateSeries() {
+  seriesPending = null;
+  let p = $("series-preview-result");
+  if (p) p.innerHTML = "";
+}
+function previewSeries() {
+  let out = $("series-preview-result");
+  if (!out) return;
+  invalidateSeries();
+  try {
+    let raw = $("series-json").value;
+    if (raw.length > 100000) throw Error("Series file too large");
+    let b = validateSeriesImport(s, JSON.parse(raw));
+    seriesPending = b;
+    out.innerHTML = `<h3>${e(b.title)}</h3><p>${b.players.length} new players; four pending Tests will be configured. Confirm roles and deadlines. Automatic fetches will remain disabled.</p>${table(
+      ["Test", "Start", "End", "Deadline (device time)", "Provider ID"],
+      b.matches.map((m) => [
+        e(m.name),
+        e(m.start),
+        e(m.end),
+        e(new Date(m.deadline).toLocaleString()),
+        e(m.apiId || "Not set"),
+      ]),
+    )}${table(
+      ["Player", "Country", "Role"],
+      b.players.map((p) => [e(p.name), e(p.country), e(p.role)]),
+    )}<button id="series-commit" type="button">Import reviewed series</button>`;
+  } catch (err) {
+    out.innerHTML = `<p role="alert" style="color:#a52b22">${e(err.message)}</p>`;
+  }
+}
+async function seriesLookup(kind, button) {
+  if (demo) {
+    toast("API lookup unavailable in demo", true);
+    return;
+  }
+  button.disabled = true;
+  try {
+    if (kind === "search") {
+      let j = await api("setup-search", { query: $("series-query").value });
+      let out = $("series-results");
+      if (out)
+        out.innerHTML = j.series.length
+          ? table(
+              ["Series", "Start", "Tests", ""],
+              j.series.map((x) => [
+                e(x.name),
+                e(x.startDate),
+                e(x.test),
+                `<button type="button" data-series-id="${e(x.id)}" class="secondary">Select</button>`,
+              ]),
+            )
+          : "<p>No matching series found.</p>";
+    } else {
+      let j = await api("setup-series", { id: $("series-id").value.trim() });
+      let box = $("series-json");
+      if (box) {
+        box.value = JSON.stringify(j.bundle, null, 2);
+        $("series-warnings").textContent = j.warnings.join(" ");
+        previewSeries();
+      }
+    }
+  } catch (err) {
+    toast(err.message, true);
+  } finally {
+    button.disabled = false;
+  }
+}
+function weightsView() {
+  let editable = s.matches.every((m) => m.status === "pending");
+  if (!editable)
+    return `${table(
+      ["Action", "Points"],
+      labels.map((l, i) => [e(l), s.weights[i]]),
+    )}<p class="muted">Scoring is locked because a Test has opened. Historical results are not affected.</p>`;
+  return `<p class="muted">Set points for this competition. Applies to both innings, all players and all Tests. Existing scores are recalculated; weights lock when the first Test opens. Historical archives are unchanged.</p>${form(
+    "weights",
+    table(
+      ["Action", "Points"],
+      labels.map((l, i) => [
+        e(l),
+        inp(
+          "weight" + i,
+          s.weights[i],
+          "number",
+          'required min="0" max="1000" step="1"',
+        ),
+      ]),
+    ),
+    "Save scoring weights",
+  )}`;
+}
+function adminView() {
+  return `<h1>Competition administration</h1><p class="muted">Configure the competition before opening the draft. Match details and scheduled updates are independently configurable.</p><div class="card"><h2>Series & draft</h2>${form(
+    "settings",
+    `<div class="formgrid">${field("Series title", inp("title", s.title, "text", "required"))}${field(
+      "Squad size",
+      `<select name="squadSize">${opts(
+        [
+          [6, "6 players"],
+          [7, "7 players"],
+        ],
+        s.squadSize,
+      )}</select>`,
+    )}${field(
+      "Draft mode",
+      `<select name="mode">${opts(
+        [
+          ["snake", "Snake"],
+          ["standard", "Standard"],
+        ],
+        s.draft.mode,
+      )}</select>`,
+    )}${field("Draft order (team IDs)", inp("order", s.draft.order.join(","), "text", "required"))}${s.teams.map((t) => field("Team " + t.id, inp("name" + t.id, t.name, "text", "required"))).join("")}</div>`,
+    "Save series settings",
+  )}</div>${seriesImportView()}<div class="card"><h2>Player pool (${s.players.length})</h2>${form(
+    "player",
+    `<div class="formgrid">${field("Name", inp("name", "", "text", "required"))}${field("Country", `<select name="country">${opts(Object.entries(countries), "AUS")}</select>`)}${field(
+      "Role",
+      `<select name="role">${opts(
+        Object.keys(roles).map((x) => [x, x]),
+        "Batter",
+      )}</select>`,
+    )}${field("Provider player ID (optional)", inp("apiId"))}</div>`,
+    "Add player",
+  )}${bulkImportView()}<div class="section">${table(
+    ["Player", "Country", "Role", ""],
+    s.players.map((p) => [
+      e(p.name),
+      e(p.country),
+      e(p.role),
+      btn(
+        "Remove",
+        { type: "removePlayer", player: p.id },
+        "secondary",
+        s.draft.status !== "setup",
+      ),
+    ]),
+  )}</div></div><div class="card"><h2>Test configuration</h2>${matchSelect()}${form("match", `<div class="formgrid section">${field("Test / venue name", inp("name", m().name, "text", "required"))}${field("Start date (Melbourne)", inp("start", m().start, "date"))}${field("End date (Melbourne)", inp("end", m().end, "date"))}${field("Selection deadline (your device time)", inp("deadline", m().deadline ? new Date(Date.parse(m().deadline) - new Date(m().deadline).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "", "datetime-local"))}${field("CricAPI match ID", inp("apiId", m().apiId))}${field("Update times for this Test (optional, e.g. 17:00, 21:30)", inp("slots", (m().slots || []).join(", "), "text", 'placeholder="Blank = default schedule"'))}<label class="check"><input type="checkbox" name="auto" ${m().auto ? "checked" : ""}>Enable scheduled fetches</label></div>`, "Save Test")}</div><div class="card"><h2>Update schedule</h2><p>Default for every Test: two daily fetches, with an optional third. Times are Melbourne local time. A Test can override these (for example Perth, where play finishes around 20:30 Melbourne time); make sure one update falls after stumps.</p>${form("slots", `<div class="formgrid">${[0, 1, 2].map((i) => field("Update " + (i + 1) + (i === 2 ? " (optional)" : ""), inp("slot" + i, s.slots[i] || "", "time", i < 2 ? "required" : ""))).join("")}</div>`, "Save update schedule")}</div><div class="card"><h2>Scoring weights</h2>${weightsView()}</div>${demo ? "" : backupView()}`;
+}
+function backupView() {
+  return `<div class="card"><h2>Backup and restore</h2><p class="muted">Download a copy after the draft and after each Test. Manager passwords are not included and are not affected by a restore.</p><div class="row"><button type="button" id="backup-download" class="secondary">Download backup</button></div><label>Restore from backup file<input type="file" id="backup-file" accept=".json,application/json"></label><p class="muted">Restoring replaces the whole competition (draft, lineups, scores) with the file's contents.</p></div>`;
+}
+async function downloadBackup() {
+  try {
+    let j = await api("export");
+    let blob = new Blob([JSON.stringify(j, null, 2)], {
+      type: "application/json",
+    });
+    let a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `${j.exportedAt.slice(0, 10)}_FSBCICCC_backup.json`;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    toast("Backup downloaded");
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+async function restoreBackup(file) {
+  try {
+    if (file.size > 2000000) throw Error("Backup file too large");
+    let backup = JSON.parse(await file.text());
+    if (backup?.format !== "fsbciccc-backup-v1")
+      throw Error("Not an FSBCICCC backup file");
+    if (
+      !confirm(
+        `Replace the entire live competition with the backup from ${backup.exportedAt}? This cannot be undone (download a backup of the current state first).`,
+      )
+    )
+      return;
+    let j = await api("restore", { backup });
+    s = j.state;
+    version = j.version;
+    toast("Backup restored");
+    render();
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+function archiveView() {
+  return `<h1>Honour board</h1><p class="muted">Historical results imported from the two supplied Excel exports. Historical player-by-player data is not yet imported.</p>${archive
+    .map(
+      (a) =>
+        `<div class="card"><small>${e(a.title)}</small><h2>🏆 ${e(a.champion)}</h2><div class="kpi">${e(a.final)}</div><h3 class="section">Final regular-season ladder</h3>${table(
+          ["Team", "W", "L", "D", "For", "Against", "%", "Pts", "Rank"],
+          a.ladder.map((r) =>
+            r.map((v, i) => e(i === 6 ? Number(v).toFixed(1) : v)),
+          ),
+        )}<h3 class="section">Match results</h3>${table(
+          ["Venue", "Round", "Team 1", "Score", "Team 2", "Score"],
+          a.results.map((r) => r.map(e)),
+        )}<small>Source: ${e(a.source)}</small></div>`,
+    )
+    .join("")}`;
+}
+function render() {
+  if (!s || !actor) return login();
+  $("identity").innerHTML =
+    `${e(admin() ? "Administrator" : team(actor.team)?.name)}<br><button class="secondary" id="logout" style="padding:5px 9px;margin-top:5px">Sign out</button>`;
+  let tabs = [
+    "Overview",
+    "Draft",
+    "My team",
+    "Trades",
+    "Ladder",
+    "Archive",
+    ...(admin() ? ["Scoring", "Admin"] : demo ? [] : ["Account"]),
+  ];
+  if (!tabs.includes(tab)) tab = "Overview";
+  $("nav").innerHTML = tabs
+    .map(
+      (t) =>
+        `<button data-tab="${e(t)}" class="${t === tab ? "active" : ""}">${e(t)}${t === "Trades" && incoming() ? ` (${incoming()})` : ""}</button>`,
+    )
+    .join("");
+  $("app").innerHTML =
+    (demo
+      ? '<div class="demo">Demonstration only · example players, local storage, no external API. <button class="secondary" id="reset-demo">Reset demo</button></div>'
+      : "") +
+    {
+      Overview: overview,
+      Draft: draft,
+      "My team": lineup,
+      Trades: tradesView,
+      Ladder: () => "<h1>Ladder</h1>" + ladderView(),
+      Archive: archiveView,
+      Scoring: scoring,
+      Admin: () => (demo ? "" : accountPanel()) + adminView(),
+      Account: passwordView,
+    }[tab]();
+  if (tab === "Admin") refreshAccounts();
+}
+document.addEventListener("click", (ev) => {
+  let b = ev.target.closest("button");
+  if (!b) return;
+  if (b.id === "series-search" || b.id === "series-fetch") {
+    seriesLookup(b.id === "series-search" ? "search" : "fetch", b);
+    return;
+  }
+  if (b.dataset.seriesId) {
+    $("series-id").value = b.dataset.seriesId;
+    return;
+  }
+  if (b.id === "series-preview") {
+    previewSeries();
+    return;
+  }
+  if (b.id === "series-commit") {
+    if (
+      !seriesPending ||
+      !confirm(
+        "Import these players and replace the four pending Test settings?",
+      )
+    )
+      return;
+    let bundle = seriesPending;
+    seriesPending = null;
+    b.disabled = true;
+    act({ type: "importSeries", bundle }).finally(() => {
+      if (document.contains(b)) {
+        b.disabled = false;
+        previewSeries();
+      }
+    });
+    return;
+  }
+  if (b.id === "preview-players") {
+    previewPlayers();
+    return;
+  }
+  if (b.id === "commit-player-import") {
+    if (!importPending) return;
+    const rows = importPending;
+    importPending = null;
+    b.disabled = true;
+    act({ type: "importPlayers", players: rows }).finally(() => {
+      if (document.contains(b)) {
+        b.disabled = false;
+        previewPlayers();
+      }
+    });
+    return;
+  }
+  if (b.id === "backup-download") {
+    downloadBackup();
+    return;
+  }
+  if (b.dataset.invite) {
+    createInvitation(Number(b.dataset.invite));
+    return;
+  }
+  if (b.id === "refresh-accounts") {
+    refreshAccounts();
+    return;
+  }
+  if (b.id === "copy-invite") {
+    let el = $("invite-link");
+    if (el) {
+      el.select();
+      navigator.clipboard
+        .writeText(el.value)
+        .then(() => toast("Copied"))
+        .catch(() => toast("Select and copy the link manually", true));
+    }
+    return;
+  }
+  if (b.dataset.tab) {
+    tab = b.dataset.tab;
+    render();
+  }
+  if (b.dataset.action) {
+    let a = JSON.parse(b.dataset.action);
+    if (
+      [
+        "finalise",
+        "undoPick",
+        "discardReview",
+        "reopenMatch",
+        "confirmFlag",
+        "reverseTrade",
+        "returnLoan",
+      ].includes(a.type) &&
+      !confirm(b.textContent + "?")
+    )
+      return;
+    if (
+      a.type === "respondTrade" &&
+      a.accept &&
+      !confirm("Accept this trade? Players move immediately.")
+    )
+      return;
+    act(a);
+  }
+  if (b.id === "logout") {
+    clearToken();
+    token = "";
+    actor = null;
+    s = null;
+    login();
+  }
+  if (b.id === "reset-demo" && confirm("Reset all local demo data?")) {
+    safeRemove(localStorage, "fs-demo");
+    location.reload();
+  }
+});
+document.addEventListener("change", (ev) => {
+  let el = ev.target;
+  if (el.id === "series-file") {
+    let f = el.files?.[0];
+    if (f) {
+      if (f.size > 100000) {
+        toast("File exceeds 100 KB", true);
+        return;
+      }
+      f.text()
+        .then((t) => {
+          let box = $("series-json");
+          if (box) {
+            box.value = t;
+            $("series-warnings").textContent = "";
+            previewSeries();
+          }
+        })
+        .catch(() => toast("Unable to read file", true));
+    }
+    return;
+  }
+  if (el.id === "player-import-file") {
+    let file = el.files?.[0];
+    if (file) {
+      if (file.size > 100000) {
+        toast("File exceeds 100 KB", true);
+        return;
+      }
+      file
+        .text()
+        .then((t) => {
+          let box = $("player-import-text");
+          if (box) {
+            box.value = t;
+            previewPlayers();
+          }
+        })
+        .catch(() => toast("Unable to read file", true));
+    }
+    return;
+  }
+  if (el.id === "backup-file") {
+    let f = el.files?.[0];
+    el.value = "";
+    if (f) restoreBackup(f);
+    return;
+  }
+  if (el.id === "trade-with") {
+    tradeWith = Number(el.value);
+    render();
+    return;
+  }
+  if (el.id === "force-pick") {
+    forcePick = el.checked;
+    render();
+    return;
+  }
+  if (el.id === "match-select") {
+    matchId = Number(el.value);
+    render();
+  }
+  if (el.id === "team-select") {
+    teamId = Number(el.value);
+    render();
+  }
+  if (el.id === "score-player") {
+    scorePlayer = el.value;
+    render();
+  }
+  if (el.name === "ids") {
+    let ids = [...document.querySelectorAll("input[name=ids]:checked")].map(
+      (x) => x.value,
+    );
+    $("lineup-status").textContent =
+      ids.length +
+      "/4 selected · " +
+      (legal(s, ids) ? "Legal lineup" : "Not yet legal");
+  }
+});
+document.addEventListener("input", (ev) => {
+  let el = ev.target;
+  if (el.id === "series-json") {
+    invalidateSeries();
+    return;
+  }
+  if (el.id === "player-import-text") {
+    importPending = null;
+    let p = $("player-import-preview");
+    if (p) p.innerHTML = "";
+    return;
+  }
+  if (el.id === "search") {
+    search = el.value;
+    let pos = el.selectionStart;
+    render();
+    $("search")?.focus();
+    $("search")?.setSelectionRange(pos, pos);
+  }
+  if (/^v\d+$/.test(el.name) && $("score-total"))
+    $("score-total").textContent = score(
+      Array.from(
+        { length: 14 },
+        (_, i) => Number(document.querySelector(`[name=v${i}]`).value) || 0,
+      ),
+      s.weights,
+    );
+});
+document.addEventListener("submit", async (ev) => {
+  let f = ev.target;
+  if (!f.dataset.form) return;
+  ev.preventDefault();
+  let d = new FormData(f),
+    get = (k) => d.get(k),
+    type = f.dataset.form;
+  try {
+    if (type === "register" || type === "password") {
+      if (get("password") !== get("confirm"))
+        throw Error("Passwords do not match");
+      let j = await api(
+        type,
+        type === "register"
+          ? {
+              team: Number(invitation.get("team")),
+              invite: invitation.get("invite"),
+              password: get("password"),
+            }
+          : { current: get("current"), password: get("password") },
+      );
+      token = j.token;
+      actor = j.actor;
+      saveToken(token);
+      if (type === "register") {
+        history.replaceState(null, "", location.pathname);
+        invitation.delete("invite");
+        invitation.delete("team");
+      }
+      tab = "Overview";
+      await load();
+      toast("Password saved");
+      return;
+    }
+    if (type === "login") {
+      let j = await api("login", {
+        account: get("account"),
+        password: get("password") || "",
+      });
+      token = j.token;
+      saveToken(token);
+      actor = j.actor;
+      await load();
+      return;
+    }
+    let a = {};
+    switch (type) {
+      case "weights": {
+        let weights = labels.map((_, i) => get("weight" + i));
+        if (weights.some((v) => v === null || String(v).trim() === ""))
+          throw Error("Enter all seven scoring weights");
+        if (
+          !confirm(
+            "Save scoring weights for this series? All current player and team scores will use these values.",
+          )
+        )
+          return;
+        a = { type: "weights", weights: weights.map(Number) };
+        break;
+      }
+      case "settings":
+        a = {
+          type: "settings",
+          title: get("title"),
+          squadSize: Number(get("squadSize")),
+          mode: get("mode"),
+          order: get("order").split(",").map(Number),
+          names: [1, 2, 3, 4].map((i) => get("name" + i)),
+        };
+        break;
+      case "player":
+        a = {
+          type: "addPlayer",
+          name: get("name"),
+          country: get("country"),
+          role: get("role"),
+          apiId: get("apiId"),
+        };
+        break;
+      case "match":
+        a = {
+          type: "matchSettings",
+          match: matchId,
+          name: get("name"),
+          start: get("start"),
+          end: get("end"),
+          deadline: get("deadline")
+            ? new Date(get("deadline")).toISOString()
+            : "",
+          apiId: get("apiId"),
+          auto: d.has("auto"),
+          slots: String(get("slots") || "")
+            .split(/[,\s]+/)
+            .filter(Boolean)
+            .map((t) => (/^\d:\d\d$/.test(t) ? "0" + t : t)),
+        };
+        break;
+      case "slots":
+        a = {
+          type: "slots",
+          slots: [0, 1, 2].map((i) => get("slot" + i)).filter(Boolean),
+        };
+        break;
+      case "lineup":
+        a = {
+          type: "lineup",
+          match: matchId,
+          team: admin() ? teamId : actor.team,
+          ids: d.getAll("ids"),
+        };
+        break;
+      case "swap":
+        a = {
+          type: "swap",
+          team: admin() ? teamId : actor.team,
+          drop: get("drop"),
+          add: get("add"),
+        };
+        break;
+      case "trade":
+        a = {
+          type: "proposeTrade",
+          ...(admin() ? { from: teamId } : {}),
+          to: tradeWith,
+          give: d.getAll("give"),
+          get: d.getAll("get"),
+          loan: d.has("loan"),
+          expiry: get("expiry") || "48h",
+          ...(admin() && d.has("record") ? { record: true } : {}),
+        };
+        if (!a.give.length || !a.get.length)
+          throw Error("Choose at least one player from each team");
+        break;
+      case "stats":
+        a = {
+          type: "stats",
+          match: matchId,
+          player: scorePlayer || s.players[0].id,
+          values: Array.from({ length: 14 }, (_, i) => Number(get("v" + i))),
+        };
+        break;
+    }
+    await act(a);
+  } catch (err) {
+    toast(err.message, true);
+  }
+});
+if (globalThis.FS_ARCHIVE) {
+  archive = globalThis.FS_ARCHIVE;
+} else
+  fetch("archive.json")
+    .then((r) => r.json())
+    .then((a) => {
+      archive = a;
+      if (tab === "Archive" && s) render();
+    })
+    .catch(() => {});
+if (!demo && invitation.has("invite")) {
+  token = "";
+  clearToken();
+  login();
+} else if (token && !demo) load().catch(() => login());
+else login();
+// Poll for changes only while the page is visible: every 5 seconds during a live
+// draft, otherwise every 60 seconds. Keeps well inside Cloudflare's free daily limits.
+let lastPoll = 0;
+async function poll(force = false) {
+  if (!s || demo || document.hidden) return;
+  if (document.activeElement?.tagName === "INPUT" && !force) return;
+  if (
+    !["Overview", "Draft", "Ladder", "My team", "Trades"].includes(tab) &&
+    !force
+  )
+    return;
+  let interval =
+    s.draft.status === "live" && ["Draft", "Overview"].includes(tab)
+      ? 5000
+      : 60000;
+  if (!force && Date.now() - lastPoll < interval) return;
+  lastPoll = Date.now();
+  try {
+    let j = await api("state");
+    if (j.version !== version) {
+      s = j.state;
+      version = j.version;
+      if (document.activeElement?.tagName !== "INPUT") render();
+    }
+  } catch {}
+}
+setInterval(poll, 5000);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) poll(true);
+});
