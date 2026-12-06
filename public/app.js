@@ -24,12 +24,13 @@ import {
   nextTest,
   lastTestStatus,
   validateLastTestXI,
-} from "./engine.js?v=0.2.13";
+  commissionerPermissions,
+} from "./engine.js?v=0.2.14";
 import {
   defaultDraftFilters,
   draftPlayerRows,
-} from "./draft-filters.js?v=0.2.13";
-import { scoringWeightsView } from "./scoring-editor.js?v=0.2.13";
+} from "./draft-filters.js?v=0.2.14";
+import { scoringWeightsView } from "./scoring-editor.js?v=0.2.14";
 const $ = (id) => document.getElementById(id),
   e = (v) =>
     String(v ?? "").replace(
@@ -206,6 +207,8 @@ async function act(a) {
   }
 }
 const admin = () => actor?.role === "admin",
+  can = permission => admin() || !!actor?.permissions?.includes(permission),
+  commissioner = () => !admin() && !!actor?.permissions?.length,
   team = (t) => s.teams.find((x) => x.id === t),
   player = (id) => s.players.find((p) => p.id === id),
   m = () => s.matches.find((x) => x.id === matchId),
@@ -256,6 +259,15 @@ function registration() {
 }
 function accountPanel() {
   return `<div class="card"><h2>Manager accounts</h2><p>Generate a private, single-use invitation valid for 48 hours. A reset invitation replaces the existing password only when redeemed, and then signs out old sessions.</p>${managerNames.map((n, i) => `<div class="player"><div><strong>${e(n)}</strong><br><small id="account-status-${i + 1}">Checking status…</small></div><button class="secondary" data-invite="${i + 1}">Create invitation</button></div>`).join("")}<div id="invite-result"></div><button class="secondary" id="refresh-accounts">Refresh account status</button></div>`;
+}
+function permissionsView() {
+  return `<div class="card"><h2>Commissioner permissions</h2><p class="muted">Grant individual competition privileges to existing manager accounts. No new password is needed. Changes take effect on the server immediately.</p>${s.teams.map(t => {
+    const current = s.commissioners?.[t.id] || [];
+    return `<details class="section" ${current.length ? "open" : ""}><summary><strong>${e(managerNames[t.id - 1])}</strong> · ${current.length ? "Commissioner" : "Manager"}</summary>${form("permissions", `<input type="hidden" name="team" value="${t.id}"><div class="row"><button type="button" class="secondary" data-permission-choice="all">Select all</button><button type="button" class="secondary" data-permission-choice="none">Clear all</button></div>${Object.entries(commissionerPermissions).map(([key,label]) => `<label class="check"><input type="checkbox" name="permission" value="${key}" ${current.includes(key) ? "checked" : ""}>${e(label)}</label>`).join("")}`, "Save permissions")}</details>`;
+  }).join("")}</div>`;
+}
+function activityView() {
+  return `<div class="card"><h2>Activity log</h2><p class="muted">Last 100 recorded competition changes. Private shortlists are never logged.</p>${table(["Time", "Account", "Action"], s.activity.map(x => [e(new Date(x.at).toLocaleString()), e(x.actor || "Legacy / unknown"), e(x.message)]))}</div>`;
 }
 async function refreshAccounts() {
   if (demo || !admin() || tab !== "Admin") return;
@@ -311,7 +323,7 @@ function overview() {
       .slice(0, 6)
       .map(
         (x) =>
-          `<div class="player"><span>${e(x.message)}</span><small>${e(new Date(x.at).toLocaleString())}</small></div>`,
+          `<div class="player"><span>${e(x.message)}${x.actor ? " · " + e(x.actor) : ""}</span><small>${e(new Date(x.at).toLocaleString())}</small></div>`,
       )
       .join("") || '<p class="muted">No activity yet.</p>'
   }</div>`;
@@ -405,7 +417,7 @@ function refreshDraftResults() {
 function draft() {
   let next = order(s)[s.draft.picks.length];
   let force = admin() && forcePick;
-  return `<h1>Draft room</h1><p class="muted">${s.squadSize} rounds · ${e(s.draft.mode)} draft · one owner per player</p><div class="card"><div class="row between"><div>${chip(s.draft.status)}<h2 style="margin-top:8px">${next ? e(team(next).name) + " on the clock" : "Draft complete"}</h2><small>Pick ${Math.min(s.draft.picks.length + 1, s.squadSize * 4)} of ${s.squadSize * 4}</small></div><div class="row">${admin() ? (s.draft.status === "setup" ? btn("Open draft", { type: "startDraft" }) : ["paused", "live"].includes(s.draft.status) ? btn(s.draft.status === "live" ? "Pause" : "Resume", { type: "pauseDraft" }, "secondary") : "") + (s.draft.picks.length ? btn("Undo last pick", { type: "undoPick" }, "secondary") : "") : ""}</div></div></div><div class="card"><h2>Draft board</h2>${table(
+  return `<h1>Draft room</h1><p class="muted">${s.squadSize} rounds · ${e(s.draft.mode)} draft · one owner per player</p><div class="card"><div class="row between"><div>${chip(s.draft.status)}<h2 style="margin-top:8px">${next ? e(team(next).name) + " on the clock" : "Draft complete"}</h2><small>Pick ${Math.min(s.draft.picks.length + 1, s.squadSize * 4)} of ${s.squadSize * 4}</small></div><div class="row">${can("draft") ? (s.draft.status === "setup" ? btn("Open draft", { type: "startDraft" }) : ["paused", "live"].includes(s.draft.status) ? btn(s.draft.status === "live" ? "Pause" : "Resume", { type: "pauseDraft" }, "secondary") : "") + (s.draft.picks.length ? btn("Undo last pick", { type: "undoPick" }, "secondary") : "") : ""}</div></div></div><div class="card"><h2>Draft board</h2>${table(
     ["Round", ...s.draft.order.map((t) => team(t).name)],
     Array.from({ length: s.squadSize }, (_, r) => [
       r + 1,
@@ -592,9 +604,9 @@ function scoring() {
   let x = m(),
     p = player(scorePlayer) || s.players[0],
     vals = p ? x.stats[p.id] || empty() : empty();
-  return `<h1>Scoring centre</h1><p class="muted">Review imported statistics or enter them manually. Fields you change manually are protected from later API updates; other fields still update.</p><div class="row section">${matchSelect()}${chip(x.status)}</div><div class="grid wide"><div class="card"><h2>Match controls</h2><p>${x.lastUpdate ? e(x.lastUpdate.status) + " · " + e(new Date(x.lastUpdate.at).toLocaleString()) : "No API updates yet"}</p><small>${e(x.lastUpdate?.message || "")}</small><p>Lineups: ${Object.keys(x.lineups).length}/4 · ${Object.keys(x.stats).length} player records</p><div class="row">${btn("Open Test", { type: "openMatch", match: x.id }, "secondary", x.status !== "pending")}${btn("Fetch scorecard", { type: "fetch", match: x.id }, "secondary", x.status === "final" || !x.apiId)}${x.status === "final" ? btn("Reopen for corrections", { type: "reopenMatch", match: x.id }, "secondary") : btn("Finalise result", { type: "finalise", match: x.id }, "", x.status !== "live")}</div></div><div class="card"><h2>Automatic updates</h2><p>${chip(x.auto ? "Enabled" : "Disabled", x.auto ? "good" : "")} ${e((x.slots || s.slots).join(" / "))}${x.slots ? " (this Test)" : ""}</p><small>Melbourne time · scheduled fetches only within Test dates. No external data in demo.</small></div></div>${
+  return `<h1>Scoring centre</h1><p class="muted">Review imported statistics or enter them manually. Fields you change manually are protected from later API updates; other fields still update.</p><div class="row section">${matchSelect()}${chip(x.status)}</div><div class="grid wide"><div class="card"><h2>Match controls</h2><p>${x.lastUpdate ? e(x.lastUpdate.status) + " · " + e(new Date(x.lastUpdate.at).toLocaleString()) : "No API updates yet"}</p><small>${e(x.lastUpdate?.message || "")}</small><p>Lineups: ${!admin() && !locked(x) ? "Private until deadline" : Object.keys(x.lineups).length + "/4"} · ${Object.keys(x.stats).length} player records</p><div class="row">${can("tests") ? btn("Open Test", { type: "openMatch", match: x.id }, "secondary", x.status !== "pending" || (!admin() && !locked(x))) : ""}${can("scoring") ? btn("Fetch scorecard", { type: "fetch", match: x.id }, "secondary", x.status === "final" || !x.apiId) : ""}${can("tests") ? (x.status === "final" ? btn("Reopen for corrections", { type: "reopenMatch", match: x.id }, "secondary") : btn("Finalise result", { type: "finalise", match: x.id }, "", x.status !== "live")) : ""}</div></div><div class="card"><h2>Automatic updates</h2><p>${chip(x.auto ? "Enabled" : "Disabled", x.auto ? "good" : "")} ${e((x.slots || s.slots).join(" / "))}${x.slots ? " (this Test)" : ""}</p><small>Melbourne time · scheduled fetches only within Test dates. No external data in demo.</small></div></div>${
     x.review ? reviewView(x) : ""
-  }${unresolvedView(x)}<div class="card"><h2>Manual player statistics</h2>${
+  }${can("scoring") ? unresolvedView(x) + `<div class="card"><h2>Manual player statistics</h2>${
     p
       ? `<select id="score-player">${opts(
           s.players.map((p) => [p.id, p.name + " · " + p.country]),
@@ -618,7 +630,7 @@ function scoring() {
             : "API + manual"
           : "API",
       ]),
-  )}</div>`;
+  )}</div>` : ""}`;
 }
 function unresolvedView(x) {
   let list = Object.entries(x.unresolved || {});
@@ -859,6 +871,32 @@ function lastTestAdminView() {
   const records = Object.values(s.lastTestXI || {});
   return `<div class="card"><h2>Latest Test appearances</h2><p class="muted">Import the actual XI for each country's latest completed Test. This updates the draft badges only, not player records, ownership or scores. Players outside that XI are marked Did not play. Countries with no record are Unknown. Review the scorecard before saving.</p>${records.map((r) => `<p><strong>${e(countries[r.country])}</strong> · ${e(r.date)} · ${e(r.match)} · <a href="${e(r.source)}" target="_blank" rel="noopener noreferrer">Scorecard source</a></p>`).join("")}${form("lastTestXI", `<label>XI data file<input id="last-test-file" type="file" accept=".json,application/json"></label><label>XI records (JSON)<textarea name="records" id="last-test-json" rows="7" placeholder='[{"country":"AUS","date":"2026-10-27","match":"vs South Africa, Cape Town","source":"https://...","xi":["...11 actual names..."]}]' required></textarea></label>`, "Save latest Test XIs")}</div>`;
 }
+function playerAdminView() {
+  return `<div class="card"><h2>Player pool (${s.players.length})</h2>${form(
+    "player",
+    `<div class="formgrid">${field("Name", inp("name", "", "text", "required"))}${field("Country", `<select name="country">${opts(Object.entries(countries), "AUS")}</select>`)}${field(
+      "Role",
+      `<select name="role">${opts(
+        Object.keys(roles).map((x) => [x, x]),
+        "Batter",
+      )}</select>`,
+    )}${field("Provider player ID (optional)", inp("apiId"))}</div>`,
+    "Add player",
+  )}${bulkImportView()}<div class="section">${table(
+    ["Player", "Country", "Role", ""],
+    s.players.map((p) => [
+      e(p.name),
+      e(p.country),
+      e(p.role),
+      admin() ? btn(
+        "Remove",
+        { type: "removePlayer", player: p.id },
+        "secondary",
+        s.draft.status !== "setup",
+      ) : "",
+    ]),
+  )}</div></div>`;
+}
 function adminView() {
   return `<h1>Competition administration</h1><p class="muted">Configure the competition before opening the draft. Match details and scheduled updates are independently configurable.</p><div class="card"><h2>Series & draft</h2>${enableIf(
     form(
@@ -885,30 +923,12 @@ function adminView() {
       "Save series settings",
     ),
     s.draft.status === "setup",
-  )}</div>${seriesImportView()}<div class="card"><h2>Player pool (${s.players.length})</h2>${form(
-    "player",
-    `<div class="formgrid">${field("Name", inp("name", "", "text", "required"))}${field("Country", `<select name="country">${opts(Object.entries(countries), "AUS")}</select>`)}${field(
-      "Role",
-      `<select name="role">${opts(
-        Object.keys(roles).map((x) => [x, x]),
-        "Batter",
-      )}</select>`,
-    )}${field("Provider player ID (optional)", inp("apiId"))}</div>`,
-    "Add player",
-  )}${bulkImportView()}<div class="section">${table(
-    ["Player", "Country", "Role", ""],
-    s.players.map((p) => [
-      e(p.name),
-      e(p.country),
-      e(p.role),
-      btn(
-        "Remove",
-        { type: "removePlayer", player: p.id },
-        "secondary",
-        s.draft.status !== "setup",
-      ),
-    ]),
-  )}</div></div>${lastTestAdminView()}<div class="card"><h2>Test configuration</h2>${matchSelect()}${form("match", `<div class="formgrid section">${field("Test / venue name", inp("name", m().name, "text", "required"))}${field("Start date (Melbourne)", inp("start", m().start, "date"))}${field("End date (Melbourne)", inp("end", m().end, "date"))}${field("Selection deadline (your device time)", inp("deadline", m().deadline ? new Date(Date.parse(m().deadline) - new Date(m().deadline).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "", "datetime-local"))}${field("CricAPI match ID", inp("apiId", m().apiId))}${field("Update times for this Test (optional, e.g. 17:00, 21:30)", inp("slots", (m().slots || []).join(", "), "text", 'placeholder="Blank = default schedule"'))}<label class="check"><input type="checkbox" name="auto" ${m().auto ? "checked" : ""}>Enable scheduled fetches</label></div>`, "Save Test")}</div><div class="card"><h2>Update schedule</h2><p>Default for every Test: two daily fetches, with an optional third. Times are Melbourne local time. A Test can override these (for example Perth, where play finishes around 20:30 Melbourne time); make sure one update falls after stumps.</p>${form("slots", `<div class="formgrid">${[0, 1, 2].map((i) => field("Update " + (i + 1) + (i === 2 ? " (optional)" : ""), inp("slot" + i, s.slots[i] || "", "time", i < 2 ? "required" : ""))).join("")}</div>`, "Save update schedule")}</div><div class="card" id="scoring-weights">${scoringWeightsView(s)}</div>${demo ? "" : backupView()}`;
+  )}</div>${seriesImportView()}${playerAdminView()}${lastTestAdminView()}<div class="card"><h2>Test configuration</h2>${matchSelect()}${form("match", `<div class="formgrid section">${field("Test / venue name", inp("name", m().name, "text", "required"))}${field("Start date (Melbourne)", inp("start", m().start, "date"))}${field("End date (Melbourne)", inp("end", m().end, "date"))}${field("Selection deadline (your device time)", inp("deadline", m().deadline ? new Date(Date.parse(m().deadline) - new Date(m().deadline).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "", "datetime-local"))}${field("CricAPI match ID", inp("apiId", m().apiId))}${field("Update times for this Test (optional, e.g. 17:00, 21:30)", inp("slots", (m().slots || []).join(", "), "text", 'placeholder="Blank = default schedule"'))}<label class="check"><input type="checkbox" name="auto" ${m().auto ? "checked" : ""}>Enable scheduled fetches</label></div>`, "Save Test")}</div><div class="card"><h2>Update schedule</h2><p>Default for every Test: two daily fetches, with an optional third. Times are Melbourne local time. A Test can override these (for example Perth, where play finishes around 20:30 Melbourne time); make sure one update falls after stumps.</p>${form("slots", `<div class="formgrid">${[0, 1, 2].map((i) => field("Update " + (i + 1) + (i === 2 ? " (optional)" : ""), inp("slot" + i, s.slots[i] || "", "time", i < 2 ? "required" : ""))).join("")}</div>`, "Save update schedule")}</div><div class="card" id="scoring-weights">${scoringWeightsView(s)}</div>${demo ? "" : backupView()}`;
+}
+function commissionerView() {
+  const x = m();
+  const localDeadline = x.deadline ? new Date(Date.parse(x.deadline) - new Date(x.deadline).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "";
+  return `<h1>Commissioner</h1><div class="card"><h2>Your privileges</h2><p class="muted">You still manage only your own fantasy team. Other managers' private shortlists, selections and trade offers remain private.</p>${actor.permissions.map(p => `<p>${e(commissionerPermissions[p])}</p>`).join("")}<div class="row">${can("draft") ? '<button data-tab="Draft">Draft management</button>' : ""}${can("tests") || can("scoring") ? '<button data-tab="Scoring">Scoring centre</button>' : ""}</div></div>${can("players") ? playerAdminView() + lastTestAdminView() : ""}${can("deadlines") ? `<div class="card"><h2>Selection deadlines</h2>${matchSelect()}<p class="muted">Only future deadlines on pending Tests can be changed. The administrator must handle deadlines that have already passed.</p>${enableIf(form("deadline", field("Deadline (your device time)", inp("deadline", localDeadline, "datetime-local", "required")), "Save deadline"), x.status === "pending" && !locked(x))}</div>` : ""}${can("backup") ? `<div class="card"><h2>Competition backup</h2><p class="muted">Download is only available when it will not expose another manager's confidential selections or trades. The administrator can always download a full backup.</p><button type="button" id="backup-download" class="secondary">Download backup</button></div>` : ""}${activityView()}`;
 }
 function backupView() {
   return `<div class="card"><h2>Backup and restore</h2><p class="muted">Download a copy after the draft and after each Test. Manager passwords are not included and are not affected by a restore.</p><div class="row"><button type="button" id="backup-download" class="secondary">Download backup</button></div><label>Restore from backup file<input type="file" id="backup-file" accept=".json,application/json"></label><p class="muted">Restoring replaces the whole competition (draft, lineups, scores) with the file's contents.</p></div>`;
@@ -971,7 +991,7 @@ function archiveView() {
 function render() {
   if (!s || !actor) return login();
   $("identity").innerHTML =
-    `${e(admin() ? "Administrator" : team(actor.team)?.name)}<br><button class="secondary" id="logout" style="padding:5px 9px;margin-top:5px">Sign out</button>`;
+    `${e(admin() ? "Administrator" : team(actor.team)?.name)}${commissioner() ? " · Commissioner" : ""}<br><button class="secondary" id="logout" style="padding:5px 9px;margin-top:5px">Sign out</button>`;
   let tabs = [
     "Overview",
     "Draft",
@@ -979,7 +999,7 @@ function render() {
     "Trades",
     "Ladder",
     "Archive",
-    ...(admin() ? ["Scoring", "Admin"] : demo ? [] : ["Account"]),
+    ...(admin() ? ["Scoring", "Admin"] : demo ? [] : [...(can("scoring") || can("tests") ? ["Scoring"] : []), ...(commissioner() ? ["Commissioner"] : []), "Account"]),
   ];
   if (!tabs.includes(tab)) tab = "Overview";
   $("nav").innerHTML = tabs
@@ -1000,7 +1020,8 @@ function render() {
       Ladder: () => "<h1>Ladder</h1>" + ladderView(),
       Archive: archiveView,
       Scoring: scoring,
-      Admin: () => (demo ? "" : accountPanel()) + adminView(),
+      Admin: () => (demo ? "" : accountPanel() + permissionsView()) + adminView() + activityView(),
+      Commissioner: commissionerView,
       Account: passwordView,
     }[tab]();
   if (tab === "Admin") refreshAccounts();
@@ -1008,6 +1029,10 @@ function render() {
 document.addEventListener("click", (ev) => {
   let b = ev.target.closest("button");
   if (!b) return;
+  if (b.dataset.permissionChoice) {
+    for (const el of b.closest("form").querySelectorAll('input[name="permission"]')) el.checked = b.dataset.permissionChoice === "all";
+    return;
+  }
   if (b.id === "edit-weights" || b.id === "cancel-weights") {
     setWeightsEditing(b.id === "edit-weights");
     return;
@@ -1319,6 +1344,18 @@ document.addEventListener("submit", async (ev) => {
     }
     let a = {};
     switch (type) {
+      case "permissions": {
+        if (!admin()) throw Error("Administrator only");
+        const team = Number(get("team")), permissions = d.getAll("permission");
+        if (!confirm(`Save ${permissions.length ? "commissioner permissions" : "manager-only access"} for ${managerNames[team - 1]}?`)) return;
+        a = { type: "commissionerPermissions", team, permissions };
+        break;
+      }
+      case "deadline": {
+        if (!confirm("Change this Test's selection deadline?")) return;
+        a = { type: "selectionDeadline", match: matchId, deadline: new Date(get("deadline")).toISOString() };
+        break;
+      }
       case "lastTestXI": {
         const records = validateLastTestXI(JSON.parse(String(get("records"))));
         if (
@@ -1476,11 +1513,12 @@ else login();
 let lastPoll = 0;
 async function poll(force = false) {
   if (!s || demo || document.hidden || tab === "Admin") return;
-  if (document.activeElement?.tagName === "INPUT" && tab !== "Draft" && !force)
+  const privilegeTab = ["Commissioner", "Scoring"].includes(tab) && !admin();
+  if (document.activeElement?.tagName === "INPUT" && tab !== "Draft" && !force && !privilegeTab)
     return;
   if (
     !["Overview", "Draft", "Ladder", "My team", "Trades"].includes(tab) &&
-    !force
+    !force && !privilegeTab
   )
     return;
   let interval =
@@ -1492,8 +1530,12 @@ async function poll(force = false) {
   try {
     let j = await api("state");
     if (j.version !== version) {
+      const changedPermissions = JSON.stringify(actor?.permissions || []) !== JSON.stringify(j.actor.permissions || []);
+      if (privilegeTab && !changedPermissions) return;
+      actor = j.actor;
       s = j.state;
       version = j.version;
+      if (changedPermissions) return render();
       if (
         tab === "Draft" &&
         document.activeElement?.closest?.(".draft-filter-grid")

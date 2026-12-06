@@ -31,6 +31,32 @@ const text = (x, max = 100) => {
   );
   return x.trim();
 };
+// Permissions are read from the current competition, never from a manager token.
+export const commissionerPermissions = {
+  draft: "Open, pause and undo draft picks",
+  tests: "Open and finalise Tests; reopen results",
+  scoring: "Fetch, review and correct player statistics",
+  players: "Add players and import latest Test XIs",
+  deadlines: "Adjust future selection deadlines",
+  backup: "Download backup when no private selections or trades exist",
+};
+export function grants(s, actor) {
+  if (actor.role !== "manager") return [];
+  const list = s.commissioners?.[actor.team];
+  return Array.isArray(list) ? list.filter(p => Object.hasOwn(commissionerPermissions, p)) : [];
+}
+export const permitted = (s, actor, permission) => actor.role === "admin" || grants(s, actor).includes(permission);
+export const actorLabel = actor => actor.role === "admin" ? "Administrator" : (["Ben", "Rodney", "Matt", "Mitch"][actor.team - 1] || "Manager");
+export function recordActivity(s, actor, message, now = Date.now()) {
+  s.activity.unshift({ at: new Date(now).toISOString(), message, actor: actorLabel(actor) });
+  s.activity = s.activity.slice(0, 100);
+}
+// A complete backup cannot expose another manager's confidential data.
+export function backupAllowed(s, actor, now = Date.now()) {
+  return actor.role === "admin" || (permitted(s, actor, "backup") &&
+    !s.matches.some(m => !locked(m, now) && Object.keys(m.lineups).some(id => Number(id) !== actor.team)) &&
+    !(s.trades || []).some(tr => !["accepted", "returned", "reversed"].includes(tr.status) && tr.from !== actor.team && tr.to !== actor.team));
+}
 export function initial() {
   return {
     title: "Australia v New Zealand · 2026–27",
@@ -980,7 +1006,8 @@ export function validateLastTestXI(rows, now = Date.now()) {
 export function apply(s, actor, a, now = Date.now()) {
   expireOffers(s, now);
   const admin = actor.role === "admin",
-    needAdmin = () => assert(admin, "Administrator only");
+    needAdmin = () => assert(admin, "Administrator only"),
+    needPermission = permission => assert(permitted(s, actor, permission), "Administrator only or authorised commissioner");
   const match = () => {
     let m = s.matches.find((m) => m.id === a.match);
     assert(m, "Unknown Test");
@@ -1001,6 +1028,27 @@ export function apply(s, actor, a, now = Date.now()) {
   };
   let msg = "";
   switch (a.type) {
+    case "commissionerPermissions": {
+      needAdmin();
+      assert(s.teams.some(t => t.id === a.team), "Unknown manager");
+      assert(Array.isArray(a.permissions) && new Set(a.permissions).size === a.permissions.length && a.permissions.every(p => Object.hasOwn(commissionerPermissions, p)), "Invalid permissions");
+      s.commissioners ??= {};
+      if (a.permissions.length) s.commissioners[a.team] = [...a.permissions];
+      else delete s.commissioners[a.team];
+      msg = `Commissioner permissions for ${actorLabel({role: "manager", team: a.team})}: ${a.permissions.join(", ") || "revoked"}`;
+      break;
+    }
+    case "selectionDeadline": {
+      needPermission("deadlines");
+      const m = match(), deadline = String(a.deadline || "");
+      assert(m.status === "pending", "Only pending Tests can be configured");
+      assert(admin || !locked(m, now), "Only the administrator can change a passed deadline");
+      assert(Number.isFinite(Date.parse(deadline)) && Date.parse(deadline) > now, "Choose a future deadline");
+      assert(!m.start || new Intl.DateTimeFormat("sv-SE", {timeZone: "Australia/Melbourne", year: "numeric", month: "2-digit", day: "2-digit"}).format(new Date(deadline)) <= m.start, "Deadline must not be after the Test start date (Melbourne)");
+      m.deadline = deadline;
+      msg = `Test ${m.id} selection deadline changed to ${deadline}`;
+      break;
+    }
     case "shortlist": {
       assert(
         actor.role === "manager" && s.teams.some((t) => t.id === actor.team),
@@ -1027,7 +1075,7 @@ export function apply(s, actor, a, now = Date.now()) {
       return s;
     }
     case "lastTestXI": {
-      needAdmin();
+      needPermission("players");
       const rows = validateLastTestXI(a.records, now);
       s.lastTestXI ??= {};
       for (const r of rows) {
@@ -1085,7 +1133,7 @@ export function apply(s, actor, a, now = Date.now()) {
       break;
     }
     case "addPlayer": {
-      needAdmin();
+      needPermission("players");
       // Players can be added at any time (for example late squad call-ups).
       // After the draft starts they join as undrafted players, available for swaps.
       let name = text(a.name);
@@ -1125,7 +1173,7 @@ export function apply(s, actor, a, now = Date.now()) {
       break;
     }
     case "importPlayers": {
-      needAdmin();
+      needPermission("players");
       let rows = validatePlayerImport(s, a.players);
       s.players.push(...rows.map((p) => ({ id: crypto.randomUUID(), ...p })));
       msg = `Imported ${rows.length} players${s.draft.status !== "setup" ? " as undrafted players" : ""}`;
@@ -1142,7 +1190,7 @@ export function apply(s, actor, a, now = Date.now()) {
       break;
     }
     case "startDraft": {
-      needAdmin();
+      needPermission("draft");
       assert(s.draft.status === "setup", "Draft already started");
       assert(s.players.length >= 4 * s.squadSize, "Not enough players");
       assert(
@@ -1155,7 +1203,7 @@ export function apply(s, actor, a, now = Date.now()) {
       break;
     }
     case "pauseDraft": {
-      needAdmin();
+      needPermission("draft");
       assert(["live", "paused"].includes(s.draft.status), "Draft is not open");
       s.draft.status = s.draft.status === "live" ? "paused" : "live";
       msg = `Draft ${s.draft.status}`;
@@ -1188,7 +1236,7 @@ export function apply(s, actor, a, now = Date.now()) {
       break;
     }
     case "undoPick": {
-      needAdmin();
+      needPermission("draft");
       assert(
         s.draft.picks.length &&
           !s.matches.some(
@@ -1288,9 +1336,10 @@ export function apply(s, actor, a, now = Date.now()) {
       break;
     }
     case "openMatch": {
-      needAdmin();
+      needPermission("tests");
       let m = match();
       assert(m.status === "pending", "Test already started");
+      assert(admin || locked(m, now), "Commissioners can open a Test only after its selection deadline");
       assert(s.draft.status === "complete", "Draft incomplete");
       assert(
         m.id !== 4 || fixtures(s, 4).length,
@@ -1329,7 +1378,7 @@ export function apply(s, actor, a, now = Date.now()) {
       break;
     }
     case "stats": {
-      needAdmin();
+      needPermission("scoring");
       let m = match(),
         p = player();
       assert(m.status !== "final", "Final result locked");
@@ -1352,7 +1401,7 @@ export function apply(s, actor, a, now = Date.now()) {
       break;
     }
     case "confirmFlag": {
-      needAdmin();
+      needPermission("scoring");
       let m = match(),
         p = player();
       assert(m.status !== "final", "Final result locked");
@@ -1533,7 +1582,7 @@ export function apply(s, actor, a, now = Date.now()) {
       break;
     }
     case "clearOverride": {
-      needAdmin();
+      needPermission("scoring");
       let m = match(),
         p = player();
       assert(m.status !== "final", "Final result locked");
@@ -1542,7 +1591,7 @@ export function apply(s, actor, a, now = Date.now()) {
       break;
     }
     case "publishReview": {
-      needAdmin();
+      needPermission("scoring");
       let m = match();
       assert(m.status !== "final" && m.review, "No pending import");
       let r = m.review,
@@ -1585,7 +1634,7 @@ export function apply(s, actor, a, now = Date.now()) {
       break;
     }
     case "reopenMatch": {
-      needAdmin();
+      needPermission("tests");
       let m = match();
       assert(m.status === "final", "Only finalised Tests can be reopened");
       let finals = s.matches.find((x) => x.id === 4);
@@ -1598,7 +1647,7 @@ export function apply(s, actor, a, now = Date.now()) {
       break;
     }
     case "finalise": {
-      needAdmin();
+      needPermission("tests");
       let m = match();
       assert(m.status === "live", "Open the Test first");
       assert(!m.review, "Publish or discard the pending API review first");
@@ -1623,7 +1672,7 @@ export function apply(s, actor, a, now = Date.now()) {
       break;
     }
     case "discardReview": {
-      needAdmin();
+      needPermission("scoring");
       let m = match();
       m.review = null;
       msg = "Import discarded";
@@ -1632,8 +1681,7 @@ export function apply(s, actor, a, now = Date.now()) {
     default:
       throw new UserError("Unknown action");
   }
-  s.activity.unshift({ at: new Date(now).toISOString(), message: msg });
-  s.activity = s.activity.slice(0, 100);
+  recordActivity(s, actor, msg, now);
   return s;
 }
 export function visible(s, actor, now = Date.now()) {
@@ -1645,6 +1693,7 @@ export function visible(s, actor, now = Date.now()) {
         )
       : [];
   delete v.shortlists;
+  if (actor.role !== "admin") delete v.commissioners;
   expireOffers(v, now);
   if (actor.role !== "admin" && v.trades)
     v.trades = v.trades.filter(
@@ -1659,7 +1708,7 @@ export function visible(s, actor, now = Date.now()) {
         Object.entries(m.lineups).filter(([id]) => Number(id) === actor.team),
       );
     }
-    if (actor.role !== "admin") {
+    if (!permitted(s, actor, "scoring")) {
       delete m.review;
       delete m.attempts;
       delete m.apiId;

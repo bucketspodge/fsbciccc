@@ -4,6 +4,7 @@ import {
   visible,
   validateBackup,
   UserError,
+  grants, permitted, backupAllowed, recordActivity,
 } from "./engine.mjs";
 import {
   ProviderError,
@@ -12,7 +13,7 @@ import {
   searchSeries,
   loadSeriesSetup,
 } from "./provider.mjs";
-export const VERSION = "0.2.13";
+export const VERSION = "0.2.14";
 const json = (x, status = 200, extra = {}) =>
   new Response(JSON.stringify(x), {
     status,
@@ -385,11 +386,12 @@ async function mutate(e, fn) {
   }
   throw new ConflictError("Another update is in progress; please retry");
 }
-async function pull(e, id, key = null) {
+async function pull(e, id, key = null, actor = null) {
   let apiId,
     players,
     retry = false;
   let claimed = await mutate(e, (s) => {
+    if (actor && !permitted(s, actor, "scoring")) throw new UserError("Administrator only or authorised commissioner");
     let m = s.matches.find((m) => m.id === id);
     if (!m || m.status === "final" || !m.apiId)
       throw new UserError("Test not available for API fetch");
@@ -402,6 +404,7 @@ async function pull(e, id, key = null) {
       return false;
     if (key) m.attempts[key] = "started";
     m.lastUpdate = { at: new Date().toISOString(), status: "fetching" };
+    if (actor) recordActivity(s, actor, `Requested Test ${id} scorecard fetch`);
     apiId = m.apiId;
     players = s.players;
   });
@@ -430,10 +433,11 @@ async function pull(e, id, key = null) {
   });
 }
 async function exportState(e, actor) {
-  if (actor.role !== "admin") return json({ error: "Administrator only" }, 403);
   let { version, s } = await read(e);
+  if (!backupAllowed(s, actor)) return json({ error: "Backup restricted: administrator access required, or private selections or trade records prevent this export" }, 403);
   // Private draft planning is not part of the shared competition backup.
   delete s.shortlists;
+  delete s.commissioners;
   let stamp = new Date().toISOString();
   return json(
     {
@@ -454,13 +458,17 @@ async function restoreState(r, e, actor) {
   let { backup } = await body(r);
   let x = validateBackup(backup);
   await mutate(e, (s) => {
-    const shortlists = s.shortlists || {};
+    const shortlists = s.shortlists || {}, commissioners = s.commissioners || {}, activity = s.activity || [];
     for (let k of Object.keys(s)) delete s[k];
     Object.assign(s, structuredClone(x));
+    // Permissions are account access settings, not restorable competition data.
+    s.commissioners = commissioners;
+    s.activity = activity;
     // Preserve current private lists only for player IDs present after restore.
     s.shortlists = Object.fromEntries(Object.entries(shortlists).map(([k,list]) => [k,list.filter(id => s.players.some(p => p.id === id))]));
     s.activity.unshift({
       at: new Date().toISOString(),
+      actor: "Administrator",
       message: `Restored backup from ${String(backup.exportedAt || "unknown time").slice(0, 40)}`,
     });
     s.activity = s.activity.slice(0, 100);
@@ -472,7 +480,7 @@ const stateReply = async (e, actor) => {
   return json({
     version,
     state: visible(s, actor),
-    actor: { role: actor.role, team: actor.team },
+    actor: { role: actor.role, team: actor.team, permissions: grants(s, actor) },
   });
 };
 export default {
@@ -530,9 +538,9 @@ export default {
       if (u.pathname === "/api/action" && r.method === "POST") {
         let a = await body(r);
         if (a.type === "fetch") {
-          if (actor.role !== "admin")
-            return json({ error: "Administrator only" }, 403);
-          await pull(e, a.match);
+          if (!permitted((await read(e)).s, actor, "scoring"))
+            return json({ error: "Administrator only or authorised commissioner" }, 403);
+          await pull(e, a.match, null, actor);
         } else await mutate(e, (s) => apply(s, actor, a));
         return await stateReply(e, actor);
       }

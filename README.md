@@ -69,3 +69,7 @@ Default times 13:00 and 18:30 Australia/Melbourne; optional third slot. Each Tes
 ## Verification and remaining risks
 
 The included source passed 46 local automated tests and a phone-sized browser smoke test, and actual supplied JSON/CSV parsed successfully. No live browser, Cloudflare CPU, API subscription, multi-manager load or security penetration test has been performed as part of this review packaging. Known security and usability issues are documented in ../review/REVIEW-BRIEF.md, Items fixed in v0.2.4 are listed in ../CHANGES-v0.2.4.md; lack of player replacements remains. Do not consider this production security certification.
+
+### v0.2.14: Commissioner permissions
+
+Use Admin > Commissioner permissions to grant selected privileges to existing managers, including Mitch. No new login, database migration or runtime secrets are needed. No grants are enabled by default. Commissioners retain normal manager ownership restrictions. See CHANGES-v0.2.14.md for the permission boundaries, backup privacy restrictions, deployment steps and verification limitations.
