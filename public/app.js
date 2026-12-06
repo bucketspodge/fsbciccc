@@ -24,11 +24,12 @@ import {
   nextTest,
   lastTestStatus,
   validateLastTestXI,
-} from "./engine.js";
+} from "./engine.js?v=0.2.13";
 import {
   defaultDraftFilters,
   draftPlayerRows,
-} from "./draft-filters.js?v=0.2.12";
+} from "./draft-filters.js?v=0.2.13";
+import { scoringWeightsView } from "./scoring-editor.js?v=0.2.13";
 const $ = (id) => document.getElementById(id),
   e = (v) =>
     String(v ?? "").replace(
@@ -752,29 +753,11 @@ async function seriesLookup(kind, button) {
     button.disabled = false;
   }
 }
-function weightsView() {
-  let editable = s.matches.every((m) => m.status === "pending");
-  if (!editable)
-    return `${table(
-      ["Action", "Points"],
-      labels.map((l, i) => [e(l), s.weights[i]]),
-    )}<p class="muted">Scoring is locked because a Test has opened. Historical results are not affected.</p>`;
-  return `<p class="muted">Set points for this competition. Applies to both innings, all players and all Tests. Existing scores are recalculated; weights lock when the first Test opens. Historical archives are unchanged.</p>${form(
-    "weights",
-    table(
-      ["Action", "Points"],
-      labels.map((l, i) => [
-        e(l),
-        inp(
-          "weight" + i,
-          s.weights[i],
-          "number",
-          'required min="0" max="1000" step="1"',
-        ),
-      ]),
-    ),
-    "Save scoring weights",
-  )}`;
+function setWeightsEditing(editing) {
+  const card = $("scoring-weights");
+  if (!card || !admin() || tab !== "Admin") return;
+  card.innerHTML = scoringWeightsView(s, editing);
+  card.querySelector(editing ? 'input[name="weight0"]' : '#edit-weights')?.focus();
 }
 // Each manager appears exactly once. Reordering moves existing rows instead of
 // editing IDs or choosing four independent values that could contain duplicates.
@@ -925,7 +908,7 @@ function adminView() {
         s.draft.status !== "setup",
       ),
     ]),
-  )}</div></div>${lastTestAdminView()}<div class="card"><h2>Test configuration</h2>${matchSelect()}${form("match", `<div class="formgrid section">${field("Test / venue name", inp("name", m().name, "text", "required"))}${field("Start date (Melbourne)", inp("start", m().start, "date"))}${field("End date (Melbourne)", inp("end", m().end, "date"))}${field("Selection deadline (your device time)", inp("deadline", m().deadline ? new Date(Date.parse(m().deadline) - new Date(m().deadline).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "", "datetime-local"))}${field("CricAPI match ID", inp("apiId", m().apiId))}${field("Update times for this Test (optional, e.g. 17:00, 21:30)", inp("slots", (m().slots || []).join(", "), "text", 'placeholder="Blank = default schedule"'))}<label class="check"><input type="checkbox" name="auto" ${m().auto ? "checked" : ""}>Enable scheduled fetches</label></div>`, "Save Test")}</div><div class="card"><h2>Update schedule</h2><p>Default for every Test: two daily fetches, with an optional third. Times are Melbourne local time. A Test can override these (for example Perth, where play finishes around 20:30 Melbourne time); make sure one update falls after stumps.</p>${form("slots", `<div class="formgrid">${[0, 1, 2].map((i) => field("Update " + (i + 1) + (i === 2 ? " (optional)" : ""), inp("slot" + i, s.slots[i] || "", "time", i < 2 ? "required" : ""))).join("")}</div>`, "Save update schedule")}</div><div class="card"><h2>Scoring weights</h2>${weightsView()}</div>${demo ? "" : backupView()}`;
+  )}</div></div>${lastTestAdminView()}<div class="card"><h2>Test configuration</h2>${matchSelect()}${form("match", `<div class="formgrid section">${field("Test / venue name", inp("name", m().name, "text", "required"))}${field("Start date (Melbourne)", inp("start", m().start, "date"))}${field("End date (Melbourne)", inp("end", m().end, "date"))}${field("Selection deadline (your device time)", inp("deadline", m().deadline ? new Date(Date.parse(m().deadline) - new Date(m().deadline).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "", "datetime-local"))}${field("CricAPI match ID", inp("apiId", m().apiId))}${field("Update times for this Test (optional, e.g. 17:00, 21:30)", inp("slots", (m().slots || []).join(", "), "text", 'placeholder="Blank = default schedule"'))}<label class="check"><input type="checkbox" name="auto" ${m().auto ? "checked" : ""}>Enable scheduled fetches</label></div>`, "Save Test")}</div><div class="card"><h2>Update schedule</h2><p>Default for every Test: two daily fetches, with an optional third. Times are Melbourne local time. A Test can override these (for example Perth, where play finishes around 20:30 Melbourne time); make sure one update falls after stumps.</p>${form("slots", `<div class="formgrid">${[0, 1, 2].map((i) => field("Update " + (i + 1) + (i === 2 ? " (optional)" : ""), inp("slot" + i, s.slots[i] || "", "time", i < 2 ? "required" : ""))).join("")}</div>`, "Save update schedule")}</div><div class="card" id="scoring-weights">${scoringWeightsView(s)}</div>${demo ? "" : backupView()}`;
 }
 function backupView() {
   return `<div class="card"><h2>Backup and restore</h2><p class="muted">Download a copy after the draft and after each Test. Manager passwords are not included and are not affected by a restore.</p><div class="row"><button type="button" id="backup-download" class="secondary">Download backup</button></div><label>Restore from backup file<input type="file" id="backup-file" accept=".json,application/json"></label><p class="muted">Restoring replaces the whole competition (draft, lineups, scores) with the file's contents.</p></div>`;
@@ -1025,6 +1008,10 @@ function render() {
 document.addEventListener("click", (ev) => {
   let b = ev.target.closest("button");
   if (!b) return;
+  if (b.id === "edit-weights" || b.id === "cancel-weights") {
+    setWeightsEditing(b.id === "edit-weights");
+    return;
+  }
   if (b.id === "draft-filter-reset") {
     draftFilters = defaultDraftFilters();
     render();
@@ -1350,6 +1337,9 @@ document.addEventListener("submit", async (ev) => {
         break;
       }
       case "weights": {
+        if (!admin() || tab !== "Admin" || f !== $("scoring-weights")?.querySelector('form[data-form="weights"]') || !s.matches.every(m => m.status === "pending"))
+          throw Error("Scoring weights are not open for editing");
+        if (f.dataset.saving === "true") return;
         let weights = labels.map((_, i) => get("weight" + i));
         if (weights.some((v) => v === null || String(v).trim() === ""))
           throw Error("Enter all seven scoring weights");
@@ -1359,8 +1349,24 @@ document.addEventListener("submit", async (ev) => {
           )
         )
           return;
-        a = { type: "weights", weights: weights.map(Number) };
-        break;
+        const next = weights.map(Number);
+        if (next.some(n => !Number.isSafeInteger(n) || n < 0 || n > 1000))
+          throw Error("Enter seven whole-number scoring weights from 0 to 1000");
+        if (next.every((n, i) => n === s.weights[i])) {
+          setWeightsEditing(false);
+          return;
+        }
+        f.dataset.saving = "true";
+        for (const control of f.elements) control.disabled = true;
+        try {
+          await act({ type: "weights", weights: next });
+        } finally {
+          if (document.contains(f)) {
+            f.dataset.saving = "false";
+            for (const control of f.elements) control.disabled = false;
+          }
+        }
+        return;
       }
       case "settings":
         a = {

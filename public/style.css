@@ -37,3 +37,9 @@
 
 .draft-player-actions {flex-wrap:wrap;justify-content:flex-end;gap:6px}
 @media(max-width:600px){.draft-player{align-items:flex-start;flex-wrap:wrap}.draft-player-actions{justify-content:flex-start}.draft-player-actions button{min-height:38px}}
+
+/* Scoring rules are displayed as plain text until explicitly edited. */
+.scoring-weights-heading{margin-bottom:12px}
+.scoring-weights-heading h2{margin:0}
+#scoring-weights input[type=number]{width:100px;text-align:right}
+#scoring-weights p.muted{margin-top:12px}
