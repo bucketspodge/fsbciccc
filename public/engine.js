@@ -36,7 +36,7 @@ export const commissionerPermissions = {
   draft: "Open, pause and undo draft picks",
   tests: "Open and finalise Tests; reopen results",
   scoring: "Fetch, review and correct player statistics",
-  players: "Add players and import latest Test XIs",
+  players: "Add players and import latest Test XIs and career statistics",
   deadlines: "Adjust future selection deadlines",
   backup: "Download backup when no private selections or trades exist",
 };
@@ -665,6 +665,7 @@ export function validateBackup(b) {
           (typeof p.apiId === "string" && p.apiId.length <= 100)),
       `player ${p?.name || p?.id || "?"}`,
     );
+    if (p.career !== undefined) validateCareerRecord(p.career);
     ids.add(p.id);
   }
   if (x.lastTestXI !== undefined) {
@@ -1003,6 +1004,41 @@ export function validateLastTestXI(rows, now = Date.now()) {
     };
   });
 }
+// Career Test statistics are reference data, not competition scoring.
+export function validateCareerRecord(r, now = Date.now()) {
+  assert(r && typeof r === "object" && !Array.isArray(r), "Invalid career statistics record");
+  const count = (v, label, max) => {
+    assert(v === null || (Number.isSafeInteger(v) && v >= 0 && v <= max), `Invalid ${label}`);
+    return v;
+  };
+  const average = (v, label) => {
+    assert(v === null || (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 100000), `Invalid ${label}`);
+    return v;
+  };
+  const tests = count(r.tests, "Tests played", 1000), batAvg = average(r.batAvg, "batting average"), bowlAvg = average(r.bowlAvg, "bowling average");
+  const runs = count(r.runs ?? null, "career runs", 100000), wickets = count(r.wickets ?? null, "career wickets", 10000);
+  assert(tests !== 0 || (batAvg === null && bowlAvg === null && !runs && !wickets), "Uncapped players cannot have Test averages or totals");
+  assert(wickets !== 0 || bowlAvg === null, "No bowling average without wickets");
+  assert(typeof r.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(r.date) && Number.isFinite(Date.parse(r.date)) && new Date(r.date).toISOString().slice(0,10) === r.date && Date.parse(r.date) <= now, "Invalid statistics retrieval date");
+  const source = text(r.source, 500);
+  let url; try { url = new URL(source); } catch {}
+  assert(url?.protocol === "https:" && !url.username && !url.password, "Provide a HTTPS statistics source");
+  return {tests, batAvg, bowlAvg, runs, wickets, date:r.date, source};
+}
+export function validateCareerImport(s, bundle, now = Date.now()) {
+  assert(bundle?.format === "fsbciccc-career-v1" && Array.isArray(bundle.players) && bundle.players.length > 0 && bundle.players.length <= 200, "Supply a career statistics JSON file (1–200 players)");
+  const seen = new Set();
+  return bundle.players.map(r => {
+    assert(r && Object.hasOwn(countries, r.country), "Invalid player country");
+    const name = text(r.name), matches = s.players.filter(p => p.country === r.country && xiKey(p.name) === xiKey(name));
+    assert(matches.length === 1, `Unknown or ambiguous player: ${name} (${r.country})`);
+    const p = matches[0];
+    assert(!seen.has(p.id), `Duplicate statistics: ${name}`); seen.add(p.id);
+    const career = validateCareerRecord(r, now);
+    assert(!p.career || career.date >= p.career.date, `Cannot replace newer statistics for ${p.name}`);
+    return {id:p.id, name:p.name, country:p.country, career};
+  });
+}
 export function apply(s, actor, a, now = Date.now()) {
   expireOffers(s, now);
   const admin = actor.role === "admin",
@@ -1073,6 +1109,13 @@ export function apply(s, actor, a, now = Date.now()) {
       s.shortlists[actor.team] = list;
       // Never record private choices in the public activity feed.
       return s;
+    }
+    case "careerStats": {
+      needPermission("players");
+      const rows = validateCareerImport(s, a.bundle, now);
+      for (const r of rows) s.players.find(p => p.id === r.id).career = r.career;
+      msg = `Updated career Test statistics for ${rows.length} players`;
+      break;
     }
     case "lastTestXI": {
       needPermission("players");

@@ -1,5 +1,5 @@
 // Read-only by default; this UI does not replace the server's authorization and lock checks.
-import { labels } from './engine.js?v=0.2.14';
+import { labels } from './engine.js?v=0.2.15';
 export function scoringWeightsView(state, editing = false) {
   const unlocked = state.matches.every(m => m.status === 'pending');
   const open = unlocked && editing;

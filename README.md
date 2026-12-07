@@ -73,3 +73,7 @@ The included source passed 46 local automated tests and a phone-sized browser sm
 ### v0.2.14: Commissioner permissions
 
 Use Admin > Commissioner permissions to grant selected privileges to existing managers, including Mitch. No new login, database migration or runtime secrets are needed. No grants are enabled by default. Commissioners retain normal manager ownership restrictions. See CHANGES-v0.2.14.md for the permission boundaries, backup privacy restrictions, deployment steps and verification limitations.
+
+### v0.2.15: Career Test statistics
+
+Import independently via Admin > Import career Test statistics (or Commissioner with player-management privileges). Career Tests, batting and bowling averages appear on the draft pool and private shortlist, with sorting and expanded source details. No database migration, secret changes or player reimport needed. See CHANGES-v0.2.15.md for the JSON contract and test results.

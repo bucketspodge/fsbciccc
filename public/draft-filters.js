@@ -1,5 +1,5 @@
 // Presentation-only filtering: the server remains authoritative for every pick.
-import { roles, countries, ownersFromPicks, lastTestStatus } from './engine.js?v=0.2.14';
+import { roles, countries, ownersFromPicks, lastTestStatus } from './engine.js?v=0.2.15';
 export const defaultDraftFilters = () => ({ search: '', country: '', role: '', eligibility: '', owner: 'all', sort: 'name', lastTest: '', shortlist: '' });
 const fold = v => String(v ?? '').normalize('NFKD').replace(/\p{M}/gu, '').replace(/[’‘]/g, "'").toLowerCase().trim();
 export function draftPlayerRows(state, filters = defaultDraftFilters()) {
@@ -20,6 +20,10 @@ export function draftPlayerRows(state, filters = defaultDraftFilters()) {
       (filters.owner === 'all' || (filters.owner === 'available' ? owner === null : filters.owner === 'owned' ? owner !== null : owner === Number(filters.owner)));
   });
   const byName = (a,b) => a.player.name.localeCompare(b.player.name) || String(a.player.id).localeCompare(String(b.player.id));
-  matched.sort((a,b) => Number(a.owner !== null) - Number(b.owner !== null) || (filters.sort === 'priority' ? ((state.myShortlist || []).indexOf(a.player.id) + 1 || Infinity) - ((state.myShortlist || []).indexOf(b.player.id) + 1 || Infinity) : filters.sort === 'country' ? a.player.country.localeCompare(b.player.country) : filters.sort === 'role' ? a.player.role.localeCompare(b.player.role) : filters.sort === 'pick' ? (a.pick ?? Infinity) - (b.pick ?? Infinity) : 0) || byName(a,b));
+  const statSort = (a,b,field,direction) => {
+    const x=a.player.career?.[field], y=b.player.career?.[field];
+    return Number(x == null)-Number(y == null) || (x == null || y == null ? 0 : direction*(x-y));
+  };
+  matched.sort((a,b) => Number(a.owner !== null) - Number(b.owner !== null) || (filters.sort === 'batAvg' ? statSort(a,b,'batAvg',-1) : filters.sort === 'bowlAvg' ? statSort(a,b,'bowlAvg',1) : filters.sort === 'tests' ? statSort(a,b,'tests',-1) : filters.sort === 'priority' ? ((state.myShortlist || []).indexOf(a.player.id) + 1 || Infinity) - ((state.myShortlist || []).indexOf(b.player.id) + 1 || Infinity) : filters.sort === 'country' ? a.player.country.localeCompare(b.player.country) : filters.sort === 'role' ? a.player.role.localeCompare(b.player.role) : filters.sort === 'pick' ? (a.pick ?? Infinity) - (b.pick ?? Infinity) : 0) || byName(a,b));
   return { rows: matched, total: rows.length, available };
 }

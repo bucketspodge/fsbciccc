@@ -43,3 +43,8 @@
 .scoring-weights-heading h2{margin:0}
 #scoring-weights input[type=number]{width:100px;text-align:right}
 #scoring-weights p.muted{margin-top:12px}
+
+/* Career reference figures stay compact in the draft list. */
+.career-note { font-variant-numeric: tabular-nums; line-height: 1.5; overflow-wrap: anywhere; }
+.career-details { font-size: 0.85rem; margin: 3px 0; }
+.career-details summary { cursor: pointer; }

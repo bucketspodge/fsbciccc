@@ -24,13 +24,14 @@ import {
   nextTest,
   lastTestStatus,
   validateLastTestXI,
+  validateCareerImport,
   commissionerPermissions,
-} from "./engine.js?v=0.2.14";
+} from "./engine.js?v=0.2.15";
 import {
   defaultDraftFilters,
   draftPlayerRows,
-} from "./draft-filters.js?v=0.2.14";
-import { scoringWeightsView } from "./scoring-editor.js?v=0.2.14";
+} from "./draft-filters.js?v=0.2.15";
+import { scoringWeightsView } from "./scoring-editor.js?v=0.2.15";
 const $ = (id) => document.getElementById(id),
   e = (v) =>
     String(v ?? "").replace(
@@ -365,7 +366,7 @@ function draftFilterControls() {
           )
         : ""
     }
-    ${field("Sort by", options("sort", [["name", "Name A–Z"], ["country", "Country, then name"], ["role", "Speciality, then name"], ["pick", "Draft pick order"], ...(!admin() ? [["priority", "My shortlist priority"]] : [])]))}
+    ${field("Sort by", options("sort", [["name", "Name A–Z"], ["country", "Country, then name"], ["role", "Speciality, then name"], ["pick", "Draft pick order"], ["batAvg", "Highest Test batting average"], ["bowlAvg", "Lowest Test bowling average"], ["tests", "Most career Tests"], ...(!admin() ? [["priority", "My shortlist priority"]] : [])]))}
     <button type="button" class="secondary" id="draft-filter-reset">Reset filters</button>
   </div>`;
 }
@@ -374,13 +375,19 @@ function lastTestNote(p) {
     record = s.lastTestXI?.[p.country];
   return `${chip(status === "played" ? "Played last Test" : status === "not-played" ? "Did not play last Test" : "Last Test unknown", status === "played" ? "good" : "")}${record ? ` <small>${e(record.date)} · ${e(record.match)}</small>` : ""}`;
 }
+const careerAvg = v => v == null ? "—" : v.toFixed(2);
+function careerNote(p, details = false) {
+  const c = p.career;
+  if (!c) return '<small class="career-note muted">Career Test stats not imported</small>';
+  return `<small class="career-note">${c.tests === 0 ? "Uncapped · " : ""}Tests: ${c.tests ?? "—"} · Bat avg: ${careerAvg(c.batAvg)} · Bowl avg: ${careerAvg(c.bowlAvg)}</small>${details ? `<details class="career-details"><summary>Career details</summary><small>Runs: ${c.runs ?? "—"} · Wickets: ${c.wickets ?? "—"}<br>Retrieved ${e(c.date)} · <a href="${e(c.source)}" target="_blank" rel="noopener noreferrer">Source</a></small></details>` : ""}`;
+}
 function shortlistView() {
   if (admin()) return "";
   const list = (s.myShortlist || []).map(player).filter(Boolean);
   const owners =
     s.owner ?? Object.fromEntries(s.draft.picks.map((p) => [p.player, p.team]));
   const closed = s.draft.status === "complete";
-  return `<div class="card"><h2>My pre-draft shortlist (${list.length})</h2><p class="muted">Private to your manager account. Rank your targets before or during the draft. Nothing here reserves a player or makes an automatic pick.</p>${list.map((p, i) => `<div class="player ${owners[p.id] != null ? "draft-player-owned" : ""}"><div><strong>${i + 1}. ${e(p.name)}</strong><br><small>${e(p.country)} · ${e(p.role)}${owners[p.id] != null ? " · Drafted by " + e(team(owners[p.id])?.name) : " · Available"}</small></div><div class="row">${btn("↑", { type: "shortlist", player: p.id, move: -1 }, "secondary", closed || i === 0)}${btn("↓", { type: "shortlist", player: p.id, move: 1 }, "secondary", closed || i === list.length - 1)}${btn("Remove", { type: "shortlist", player: p.id, selected: false }, "secondary", closed)}</div></div>`).join("") || '<p class="muted">Use Shortlist beside any player below to start planning.</p>'}</div>`;
+  return `<div class="card"><h2>My pre-draft shortlist (${list.length})</h2><p class="muted">Private to your manager account. Rank your targets before or during the draft. Nothing here reserves a player or makes an automatic pick.</p>${list.map((p, i) => `<div class="player ${owners[p.id] != null ? "draft-player-owned" : ""}"><div><strong>${i + 1}. ${e(p.name)}</strong><br><small>${e(p.country)} · ${e(p.role)}${owners[p.id] != null ? " · Drafted by " + e(team(owners[p.id])?.name) : " · Available"}</small><br>${careerNote(p)}</div><div class="row">${btn("↑", { type: "shortlist", player: p.id, move: -1 }, "secondary", closed || i === 0)}${btn("↓", { type: "shortlist", player: p.id, move: 1 }, "secondary", closed || i === list.length - 1)}${btn("Remove", { type: "shortlist", player: p.id, selected: false }, "secondary", closed)}</div></div>`).join("") || '<p class="muted">Use Shortlist beside any player below to start planning.</p>'}</div>`;
 }
 function draftResults() {
   const { rows, total, available } = draftPlayerRows(s, draftFilters);
@@ -390,7 +397,7 @@ function draftResults() {
     rows
       .map(({ player: p, owner, pick }) => {
         const rank = (s.myShortlist || []).indexOf(p.id);
-        return `<div class="player draft-player${owner !== null ? " draft-player-owned" : ""}"><div><strong>${e(p.name)}</strong>${rank >= 0 ? ` ${chip("Shortlist #" + (rank + 1))}` : ""}<br><small>${e(countries[p.country] || p.country)} · ${e(p.role)}</small><br>${lastTestNote(p)}${pick ? `<br><small>Draft pick ${pick}</small>` : ""}</div><div class="row draft-player-actions">${!admin() && s.draft.status !== "complete" ? btn(rank >= 0 ? "★ Shortlisted" : "☆ Shortlist", { type: "shortlist", player: p.id, selected: rank < 0 }, "secondary") : ""}${owner !== null ? `<div class="draft-player-owner">${chip("Owned")}<br><small>${name(owner)}</small></div>` : btn("Draft", { type: "pick", team: next, player: p.id, ...(force ? { force: true } : {}) }, "secondary", s.draft.status !== "live" || !next || (!admin() && actor.team !== next))}</div></div>`;
+        return `<div class="player draft-player${owner !== null ? " draft-player-owned" : ""}"><div><strong>${e(p.name)}</strong>${rank >= 0 ? ` ${chip("Shortlist #" + (rank + 1))}` : ""}<br><small>${e(countries[p.country] || p.country)} · ${e(p.role)}</small><br>${careerNote(p,true)}<br>${lastTestNote(p)}${pick ? `<br><small>Draft pick ${pick}</small>` : ""}</div><div class="row draft-player-actions">${!admin() && s.draft.status !== "complete" ? btn(rank >= 0 ? "★ Shortlisted" : "☆ Shortlist", { type: "shortlist", player: p.id, selected: rank < 0 }, "secondary") : ""}${owner !== null ? `<div class="draft-player-owner">${chip("Owned")}<br><small>${name(owner)}</small></div>` : btn("Draft", { type: "pick", team: next, player: p.id, ...(force ? { force: true } : {}) }, "secondary", s.draft.status !== "live" || !next || (!admin() && actor.team !== next))}</div></div>`;
       })
       .join("") ||
     '<p class="muted">No players match these filters. Reset filters or change your search.</p>'
@@ -867,6 +874,25 @@ document.addEventListener("drop", (ev) => {
   clearDraftDrag();
 });
 document.addEventListener("dragend", clearDraftDrag);
+let careerPending = null;
+function careerAdminView() {
+  return `<div class="card"><h2>Import career Test statistics</h2><p class="muted">${s.players.filter(p=>p.career).length} of ${s.players.length} players have career data. Upload reference statistics at any time; player ownership, roles and match scores are unchanged. A dash means an unavailable or undefined average.</p><label>Statistics JSON file<input id="career-file" type="file" accept=".json,application/json"></label><label>Statistics JSON<textarea id="career-json" rows="5" placeholder='{"format":"fsbciccc-career-v1","players":[...]}'></textarea></label><button type="button" id="career-preview">Preview statistics</button><div id="career-result" aria-live="polite"></div></div>`;
+}
+function invalidateCareer() {
+  careerPending = null;
+  if ($("career-result")) $("career-result").innerHTML = "";
+}
+function previewCareer() {
+  invalidateCareer();
+  const out = $("career-result"); if (!out) return;
+  try {
+    const raw = $("career-json").value;
+    if (raw.length > 100000) throw Error("Statistics file too large");
+    const bundle = JSON.parse(raw), rows = validateCareerImport(s,bundle);
+    careerPending = bundle;
+    out.innerHTML = `<p>${rows.length} existing players will be updated. No players will be added.</p>${table(["Player","Tests","Bat avg.","Bowl avg.","Source date"],rows.map(r=>[e(r.name),r.career.tests ?? "—",careerAvg(r.career.batAvg),careerAvg(r.career.bowlAvg),e(r.career.date)]))}<button type="button" id="career-commit">Import reviewed statistics</button>`;
+  } catch(err) {out.innerHTML = `<p role="alert">${e(err.message)}</p>`;}
+}
 function lastTestAdminView() {
   const records = Object.values(s.lastTestXI || {});
   return `<div class="card"><h2>Latest Test appearances</h2><p class="muted">Import the actual XI for each country's latest completed Test. This updates the draft badges only, not player records, ownership or scores. Players outside that XI are marked Did not play. Countries with no record are Unknown. Review the scorecard before saving.</p>${records.map((r) => `<p><strong>${e(countries[r.country])}</strong> · ${e(r.date)} · ${e(r.match)} · <a href="${e(r.source)}" target="_blank" rel="noopener noreferrer">Scorecard source</a></p>`).join("")}${form("lastTestXI", `<label>XI data file<input id="last-test-file" type="file" accept=".json,application/json"></label><label>XI records (JSON)<textarea name="records" id="last-test-json" rows="7" placeholder='[{"country":"AUS","date":"2026-10-27","match":"vs South Africa, Cape Town","source":"https://...","xi":["...11 actual names..."]}]' required></textarea></label>`, "Save latest Test XIs")}</div>`;
@@ -923,12 +949,12 @@ function adminView() {
       "Save series settings",
     ),
     s.draft.status === "setup",
-  )}</div>${seriesImportView()}${playerAdminView()}${lastTestAdminView()}<div class="card"><h2>Test configuration</h2>${matchSelect()}${form("match", `<div class="formgrid section">${field("Test / venue name", inp("name", m().name, "text", "required"))}${field("Start date (Melbourne)", inp("start", m().start, "date"))}${field("End date (Melbourne)", inp("end", m().end, "date"))}${field("Selection deadline (your device time)", inp("deadline", m().deadline ? new Date(Date.parse(m().deadline) - new Date(m().deadline).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "", "datetime-local"))}${field("CricAPI match ID", inp("apiId", m().apiId))}${field("Update times for this Test (optional, e.g. 17:00, 21:30)", inp("slots", (m().slots || []).join(", "), "text", 'placeholder="Blank = default schedule"'))}<label class="check"><input type="checkbox" name="auto" ${m().auto ? "checked" : ""}>Enable scheduled fetches</label></div>`, "Save Test")}</div><div class="card"><h2>Update schedule</h2><p>Default for every Test: two daily fetches, with an optional third. Times are Melbourne local time. A Test can override these (for example Perth, where play finishes around 20:30 Melbourne time); make sure one update falls after stumps.</p>${form("slots", `<div class="formgrid">${[0, 1, 2].map((i) => field("Update " + (i + 1) + (i === 2 ? " (optional)" : ""), inp("slot" + i, s.slots[i] || "", "time", i < 2 ? "required" : ""))).join("")}</div>`, "Save update schedule")}</div><div class="card" id="scoring-weights">${scoringWeightsView(s)}</div>${demo ? "" : backupView()}`;
+  )}</div>${seriesImportView()}${playerAdminView()}${lastTestAdminView()}${careerAdminView()}<div class="card"><h2>Test configuration</h2>${matchSelect()}${form("match", `<div class="formgrid section">${field("Test / venue name", inp("name", m().name, "text", "required"))}${field("Start date (Melbourne)", inp("start", m().start, "date"))}${field("End date (Melbourne)", inp("end", m().end, "date"))}${field("Selection deadline (your device time)", inp("deadline", m().deadline ? new Date(Date.parse(m().deadline) - new Date(m().deadline).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "", "datetime-local"))}${field("CricAPI match ID", inp("apiId", m().apiId))}${field("Update times for this Test (optional, e.g. 17:00, 21:30)", inp("slots", (m().slots || []).join(", "), "text", 'placeholder="Blank = default schedule"'))}<label class="check"><input type="checkbox" name="auto" ${m().auto ? "checked" : ""}>Enable scheduled fetches</label></div>`, "Save Test")}</div><div class="card"><h2>Update schedule</h2><p>Default for every Test: two daily fetches, with an optional third. Times are Melbourne local time. A Test can override these (for example Perth, where play finishes around 20:30 Melbourne time); make sure one update falls after stumps.</p>${form("slots", `<div class="formgrid">${[0, 1, 2].map((i) => field("Update " + (i + 1) + (i === 2 ? " (optional)" : ""), inp("slot" + i, s.slots[i] || "", "time", i < 2 ? "required" : ""))).join("")}</div>`, "Save update schedule")}</div><div class="card" id="scoring-weights">${scoringWeightsView(s)}</div>${demo ? "" : backupView()}`;
 }
 function commissionerView() {
   const x = m();
   const localDeadline = x.deadline ? new Date(Date.parse(x.deadline) - new Date(x.deadline).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "";
-  return `<h1>Commissioner</h1><div class="card"><h2>Your privileges</h2><p class="muted">You still manage only your own fantasy team. Other managers' private shortlists, selections and trade offers remain private.</p>${actor.permissions.map(p => `<p>${e(commissionerPermissions[p])}</p>`).join("")}<div class="row">${can("draft") ? '<button data-tab="Draft">Draft management</button>' : ""}${can("tests") || can("scoring") ? '<button data-tab="Scoring">Scoring centre</button>' : ""}</div></div>${can("players") ? playerAdminView() + lastTestAdminView() : ""}${can("deadlines") ? `<div class="card"><h2>Selection deadlines</h2>${matchSelect()}<p class="muted">Only future deadlines on pending Tests can be changed. The administrator must handle deadlines that have already passed.</p>${enableIf(form("deadline", field("Deadline (your device time)", inp("deadline", localDeadline, "datetime-local", "required")), "Save deadline"), x.status === "pending" && !locked(x))}</div>` : ""}${can("backup") ? `<div class="card"><h2>Competition backup</h2><p class="muted">Download is only available when it will not expose another manager's confidential selections or trades. The administrator can always download a full backup.</p><button type="button" id="backup-download" class="secondary">Download backup</button></div>` : ""}${activityView()}`;
+  return `<h1>Commissioner</h1><div class="card"><h2>Your privileges</h2><p class="muted">You still manage only your own fantasy team. Other managers' private shortlists, selections and trade offers remain private.</p>${actor.permissions.map(p => `<p>${e(commissionerPermissions[p])}</p>`).join("")}<div class="row">${can("draft") ? '<button data-tab="Draft">Draft management</button>' : ""}${can("tests") || can("scoring") ? '<button data-tab="Scoring">Scoring centre</button>' : ""}</div></div>${can("players") ? playerAdminView() + lastTestAdminView() + careerAdminView() : ""}${can("deadlines") ? `<div class="card"><h2>Selection deadlines</h2>${matchSelect()}<p class="muted">Only future deadlines on pending Tests can be changed. The administrator must handle deadlines that have already passed.</p>${enableIf(form("deadline", field("Deadline (your device time)", inp("deadline", localDeadline, "datetime-local", "required")), "Save deadline"), x.status === "pending" && !locked(x))}</div>` : ""}${can("backup") ? `<div class="card"><h2>Competition backup</h2><p class="muted">Download is only available when it will not expose another manager's confidential selections or trades. The administrator can always download a full backup.</p><button type="button" id="backup-download" class="secondary">Download backup</button></div>` : ""}${activityView()}`;
 }
 function backupView() {
   return `<div class="card"><h2>Backup and restore</h2><p class="muted">Download a copy after the draft and after each Test. Manager passwords are not included and are not affected by a restore.</p><div class="row"><button type="button" id="backup-download" class="secondary">Download backup</button></div><label>Restore from backup file<input type="file" id="backup-file" accept=".json,application/json"></label><p class="muted">Restoring replaces the whole competition (draft, lineups, scores) with the file's contents.</p></div>`;
@@ -1029,6 +1055,12 @@ function render() {
 document.addEventListener("click", (ev) => {
   let b = ev.target.closest("button");
   if (!b) return;
+  if (b.id === "career-preview") { previewCareer(); return; }
+  if (b.id === "career-commit") {
+    if (!careerPending || !confirm("Update the reviewed career statistics?")) return;
+    const bundle = careerPending; careerPending = null; b.disabled = true;
+    act({type:"careerStats",bundle}).finally(()=>{if(document.contains(b)) previewCareer();}); return;
+  }
   if (b.dataset.permissionChoice) {
     for (const el of b.closest("form").querySelectorAll('input[name="permission"]')) el.checked = b.dataset.permissionChoice === "all";
     return;
@@ -1181,6 +1213,13 @@ document.addEventListener("change", (ev) => {
     refreshDraftOrder($("draft-order-list"));
     return;
   }
+  if (el.id === "career-file") {
+    invalidateCareer(); const file = el.files?.[0], target = $("career-json");
+    if (target) target.value = "";
+    if (file && file.size <= 100000) file.text().then(t=>{if(target && document.contains(target) && el.files?.[0] === file){target.value=t;previewCareer();}}).catch(()=>toast("Unable to read file",true));
+    else if(file) toast("File exceeds 100 KB",true);
+    return;
+  }
   if (el.id === "last-test-file") {
     const file = el.files?.[0];
     if (file && file.size <= 100000)
@@ -1273,6 +1312,7 @@ document.addEventListener("change", (ev) => {
 });
 document.addEventListener("input", (ev) => {
   let el = ev.target;
+  if (el.id === "career-json") { invalidateCareer(); return; }
   if (el.id === "series-json") {
     invalidateSeries();
     return;
