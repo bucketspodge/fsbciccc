@@ -77,3 +77,7 @@ Use Admin > Commissioner permissions to grant selected privileges to existing ma
 ### v0.2.15: Career Test statistics
 
 Import independently via Admin > Import career Test statistics (or Commissioner with player-management privileges). Career Tests, batting and bowling averages appear on the draft pool and private shortlist, with sorting and expanded source details. No database migration, secret changes or player reimport needed. See CHANGES-v0.2.15.md for the JSON contract and test results.
+
+### v0.2.16: Team names
+
+Use Admin > Team names > Use manager names > Save team names to draft under the four manager names. Existing names are not automatically reset on deployment. Once the draft is complete, managers may change their own team name in My team or Account; the administrator can change names at any stage without unlocking draft settings. See CHANGES-v0.2.16.md. All 78 automated tests pass; browser verification is outstanding.

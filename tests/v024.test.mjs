@@ -188,7 +188,7 @@ test("late lineups: managers locked out, administrator can enter until the Test 
   // Test 1 has no earlier lineup to reuse, so it cannot open yet
   assert.throws(
     () => act(s, { type: "openMatch", match: 1 }, admin, after),
-    /No lineup for Sportsbet Scorpions/,
+    /No lineup for Mitch/,
   );
   act(s, { type: "lineup", team: 4, match: 1, ids: four(s, 4) }, admin, after);
   assert.match(s.activity[0].message, /entered by administrator after/);
@@ -218,7 +218,7 @@ test("late lineups: a team without a lineup keeps its previous one", () => {
   assert.deepEqual(s.matches[1].lineups[4], s.matches[0].lineups[4]);
   assert.match(
     s.activity[0].message,
-    /carried forward for Sportsbet Scorpions/,
+    /carried forward for Mitch/,
   );
 });
 

@@ -26,12 +26,12 @@ import {
   validateLastTestXI,
   validateCareerImport,
   commissionerPermissions,
-} from "./engine.js?v=0.2.15";
+} from "./engine.js?v=0.2.16";
 import {
   defaultDraftFilters,
   draftPlayerRows,
-} from "./draft-filters.js?v=0.2.15";
-import { scoringWeightsView } from "./scoring-editor.js?v=0.2.15";
+} from "./draft-filters.js?v=0.2.16";
+import { scoringWeightsView } from "./scoring-editor.js?v=0.2.16";
 const $ = (id) => document.getElementById(id),
   e = (v) =>
     String(v ?? "").replace(
@@ -310,8 +310,14 @@ async function createInvitation(team) {
     toast(err.message, true);
   }
 }
+function teamNamesView() {
+  return `<div class="card"><h2>Team names</h2><p class="muted">Names can be changed independently of draft settings, even after the draft. Manager accounts, team colours, picks and scores stay the same.</p><button type="button" class="secondary" id="use-manager-names">Use manager names</button>${form("teamNames", `<div class="formgrid section">${s.teams.map(t => field(e(managerNames[t.id - 1]) + " · team name", inp("name" + t.id, t.name, "text", 'required maxlength="100"'))).join("")}</div>`, "Save team names")}</div>`;
+}
+function ownTeamNameView() {
+  return `<div class="card"><h2>My team name</h2><p class="muted">${s.draft.status === "complete" ? "Choose your team name for this series. Your manager login and squad stay the same." : "You can choose your own team name once the draft is complete."}</p>${s.draft.status === "complete" ? form("renameTeam", field("Team name", inp("name", team(actor.team)?.name, "text", 'required maxlength="100"')), "Save team name") : `<p><strong>${e(team(actor.team)?.name)}</strong></p>`}</div>`;
+}
 function passwordView() {
-  return `<div class="card"><h1>Change password</h1>${form("password", field("Current password", inp("current", "", "password", 'required autocomplete="current-password"')) + field("New password (16+ characters)", inp("password", "", "password", 'required minlength="16" maxlength="256" autocomplete="new-password"')) + field("Confirm new password", inp("confirm", "", "password", 'required minlength="16" maxlength="256" autocomplete="new-password"')), "Change password")}</div>`;
+  return ownTeamNameView() + `<div class="card"><h1>Change password</h1>${form("password", field("Current password", inp("current", "", "password", 'required autocomplete="current-password"')) + field("New password (16+ characters)", inp("password", "", "password", 'required minlength="16" maxlength="256" autocomplete="new-password"')) + field("Confirm new password", inp("confirm", "", "password", 'required minlength="16" maxlength="256" autocomplete="new-password"')), "Change password")}</div>`;
 }
 function matchCard(x) {
   let f = fixtures(s, x.id);
@@ -945,11 +951,11 @@ function adminView() {
           ],
           s.draft.mode,
         )}</select>`,
-      )}</div>${draftOrderView()}<div class="formgrid">${s.teams.map((t) => field(e(managerNames[t.id - 1]) + " · team name", inp("name" + t.id, t.name, "text", "required"))).join("")}</div>`,
+      )}</div>${draftOrderView()}`,
       "Save series settings",
     ),
     s.draft.status === "setup",
-  )}</div>${seriesImportView()}${playerAdminView()}${lastTestAdminView()}${careerAdminView()}<div class="card"><h2>Test configuration</h2>${matchSelect()}${form("match", `<div class="formgrid section">${field("Test / venue name", inp("name", m().name, "text", "required"))}${field("Start date (Melbourne)", inp("start", m().start, "date"))}${field("End date (Melbourne)", inp("end", m().end, "date"))}${field("Selection deadline (your device time)", inp("deadline", m().deadline ? new Date(Date.parse(m().deadline) - new Date(m().deadline).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "", "datetime-local"))}${field("CricAPI match ID", inp("apiId", m().apiId))}${field("Update times for this Test (optional, e.g. 17:00, 21:30)", inp("slots", (m().slots || []).join(", "), "text", 'placeholder="Blank = default schedule"'))}<label class="check"><input type="checkbox" name="auto" ${m().auto ? "checked" : ""}>Enable scheduled fetches</label></div>`, "Save Test")}</div><div class="card"><h2>Update schedule</h2><p>Default for every Test: two daily fetches, with an optional third. Times are Melbourne local time. A Test can override these (for example Perth, where play finishes around 20:30 Melbourne time); make sure one update falls after stumps.</p>${form("slots", `<div class="formgrid">${[0, 1, 2].map((i) => field("Update " + (i + 1) + (i === 2 ? " (optional)" : ""), inp("slot" + i, s.slots[i] || "", "time", i < 2 ? "required" : ""))).join("")}</div>`, "Save update schedule")}</div><div class="card" id="scoring-weights">${scoringWeightsView(s)}</div>${demo ? "" : backupView()}`;
+  )}</div>${teamNamesView()}${seriesImportView()}${playerAdminView()}${lastTestAdminView()}${careerAdminView()}<div class="card"><h2>Test configuration</h2>${matchSelect()}${form("match", `<div class="formgrid section">${field("Test / venue name", inp("name", m().name, "text", "required"))}${field("Start date (Melbourne)", inp("start", m().start, "date"))}${field("End date (Melbourne)", inp("end", m().end, "date"))}${field("Selection deadline (your device time)", inp("deadline", m().deadline ? new Date(Date.parse(m().deadline) - new Date(m().deadline).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "", "datetime-local"))}${field("CricAPI match ID", inp("apiId", m().apiId))}${field("Update times for this Test (optional, e.g. 17:00, 21:30)", inp("slots", (m().slots || []).join(", "), "text", 'placeholder="Blank = default schedule"'))}<label class="check"><input type="checkbox" name="auto" ${m().auto ? "checked" : ""}>Enable scheduled fetches</label></div>`, "Save Test")}</div><div class="card"><h2>Update schedule</h2><p>Default for every Test: two daily fetches, with an optional third. Times are Melbourne local time. A Test can override these (for example Perth, where play finishes around 20:30 Melbourne time); make sure one update falls after stumps.</p>${form("slots", `<div class="formgrid">${[0, 1, 2].map((i) => field("Update " + (i + 1) + (i === 2 ? " (optional)" : ""), inp("slot" + i, s.slots[i] || "", "time", i < 2 ? "required" : ""))).join("")}</div>`, "Save update schedule")}</div><div class="card" id="scoring-weights">${scoringWeightsView(s)}</div>${demo ? "" : backupView()}`;
 }
 function commissionerView() {
   const x = m();
@@ -1041,7 +1047,7 @@ function render() {
     {
       Overview: overview,
       Draft: draft,
-      "My team": lineup,
+      "My team": () => (admin() ? "" : ownTeamNameView()) + lineup(),
       Trades: tradesView,
       Ladder: () => "<h1>Ladder</h1>" + ladderView(),
       Archive: archiveView,
@@ -1055,6 +1061,11 @@ function render() {
 document.addEventListener("click", (ev) => {
   let b = ev.target.closest("button");
   if (!b) return;
+  if (b.id === "use-manager-names") {
+    const f = b.parentElement.querySelector('form[data-form="teamNames"]');
+    if (admin() && f) s.teams.forEach(t => { f.elements["name" + t.id].value = managerNames[t.id - 1]; });
+    return;
+  }
   if (b.id === "career-preview") { previewCareer(); return; }
   if (b.id === "career-commit") {
     if (!careerPending || !confirm("Update the reviewed career statistics?")) return;
@@ -1445,6 +1456,19 @@ document.addEventListener("submit", async (ev) => {
         }
         return;
       }
+      case "teamNames": {
+        if (!admin()) throw Error("Administrator only");
+        const names = s.teams.map(t => String(get("name" + t.id) || "").trim());
+        if (!confirm("Save these team names? " + names.join(" · "))) return;
+        a = { type: "teamNames", names };
+        break;
+      }
+      case "renameTeam": {
+        const name = String(get("name") || "").trim();
+        if (!confirm(`Change your team name to ${name}?`)) return;
+        a = { type: "renameTeam", team: actor.team, name };
+        break;
+      }
       case "settings":
         a = {
           type: "settings",
@@ -1452,7 +1476,6 @@ document.addEventListener("submit", async (ev) => {
           squadSize: Number(get("squadSize")),
           mode: get("mode"),
           order: readDraftOrder(f),
-          names: [1, 2, 3, 4].map((i) => get("name" + i)),
         };
         break;
       case "player":

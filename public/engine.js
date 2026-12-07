@@ -61,10 +61,10 @@ export function initial() {
   return {
     title: "Australia v New Zealand · 2026–27",
     teams: [
-      "Johto Test Team",
-      "RULE BRITANNIA CC",
-      "The Negative Nancies",
-      "Sportsbet Scorpions",
+      "Ben",
+      "Rodney",
+      "Matt",
+      "Mitch",
     ].map((name, i) => ({
       id: i + 1,
       name,
@@ -1149,6 +1149,28 @@ export function apply(s, actor, a, now = Date.now()) {
       msg = "Scoring weights updated";
       break;
     }
+    case "teamNames": {
+      needAdmin();
+      assert(Array.isArray(a.names) && a.names.length === 4, "Four team names required");
+      const names = a.names.map(n => text(n));
+      assert(new Set(names.map(n => n.toLowerCase())).size === 4, "Team names must be unique");
+      const changes = s.teams.flatMap((t, i) => t.name === names[i] ? [] : [`${t.name} → ${names[i]}`]);
+      if (!changes.length) return s;
+      s.teams.forEach((t, i) => t.name = names[i]);
+      msg = `Team names updated: ${changes.join("; ")}`;
+      break;
+    }
+    case "renameTeam": {
+      assert(admin || actor.role === "manager", "Manager account required");
+      const t = s.teams.find(t => t.id === team());
+      assert(admin || s.draft.status === "complete", "Team naming opens after the draft");
+      const name = text(a.name);
+      assert(!s.teams.some(other => other.id !== t.id && other.name.toLowerCase() === name.toLowerCase()), "Team names must be unique");
+      if (t.name === name) return s;
+      msg = `Renamed ${t.name} to ${name}`;
+      t.name = name;
+      break;
+    }
     case "settings": {
       needAdmin();
       assert(s.draft.status === "setup", "Settings locked after draft starts");
@@ -1165,13 +1187,13 @@ export function apply(s, actor, a, now = Date.now()) {
       s.draft.order = a.order;
       assert(["snake", "standard"].includes(a.mode), "Invalid draft mode");
       s.draft.mode = a.mode;
-      assert(
-        Array.isArray(a.names) && a.names.length === 4,
-        "Four team names required",
-      );
-      let names = a.names.map((x) => text(x));
-      assert(new Set(names).size === 4, "Team names must be unique");
-      s.teams.forEach((t, i) => (t.name = names[i]));
+      // Accept legacy clients sending names, but the new settings form leaves names alone.
+      if (a.names !== undefined) {
+        assert(Array.isArray(a.names) && a.names.length === 4, "Four team names required");
+        const names = a.names.map(x => text(x));
+        assert(new Set(names.map(n => n.toLowerCase())).size === 4, "Team names must be unique");
+        s.teams.forEach((t, i) => t.name = names[i]);
+      }
       msg = "Competition settings updated";
       break;
     }

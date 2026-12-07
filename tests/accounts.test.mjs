@@ -220,7 +220,7 @@ test("runtime secret diagnostics are precise, fail closed and never disclose sec
     );
     assert.equal(r.status, 503);
     const j = await r.json();
-    assert.equal(j.version, "0.2.15");
+    assert.equal(j.version, "0.2.16");
     assert.equal(j.code, "RUNTIME_CONFIGURATION");
     for (const msg of expected) assert.ok(j.error.includes(msg));
     for (const value of [
@@ -245,4 +245,30 @@ test('private shortlist saved in D1, visible only to owner, omitted from admin b
   const other=await call('state',null,t2);assert.deepEqual(other.state.myShortlist,[]);assert.ok(!('shortlists' in other.state));
   const backup=await call('export',null,a);assert.ok(!('shortlists' in backup.state));
   const restored=await call('restore',{backup},a);assert.equal(restored.status,200);assert.deepEqual((await call('state',null,t1)).state.myShortlist,[id]);
+});
+
+test('authenticated manager rename changes only own display name after completed draft, keeps existing session', async () => {
+  const {call,db}=setup();
+  const a=(await call('login',{account:'admin',password:'test-administrator-password'})).token;
+  const inv=await call('invite',{team:4},a);
+  const m=(await call('register',{team:4,invite:inv.invite,password:'a-long-mitch-password'})).token;
+  const action=(data,token)=>call('action',data,token);
+  assert.equal((await action({type:'teamNames',names:['Ben','Rodney','Matt','Mitch']},a)).status,200);
+  assert.equal((await action({type:'renameTeam',team:4,name:'Red XI'},m)).status,400);
+  await action({type:'commissionerPermissions',team:4,permissions:['draft']},a);
+  // Complete a real draft over the authenticated API.
+  for(let i=0;i<24;i++)assert.equal((await action({type:'addPlayer',name:'Player '+i,country:'AUS',role:i<12?'Batter':'Bowler'},a)).status,200);
+  let r=await action({type:'startDraft'},a);assert.equal(r.status,200);
+  for(let i=0;i<24;i++){
+    const round=Math.floor(i/4), t=round%2?4-i%4:1+i%4;
+    const p=r.state.players.find(p=>p.role===(round%2?'Bowler':'Batter')&&!r.state.draft.picks.some(x=>x.player===p.id));
+    r=await action({type:'pick',team:t,player:p.id},a);assert.equal(r.status,200);
+  }
+  assert.equal(r.state.draft.status,'complete');
+  assert.equal((await action({type:'renameTeam',team:1,name:'Stolen'},m)).status,400);
+  assert.equal((await action({type:'teamNames',names:['A','B','C','D']},m)).status,400);
+  const before=await call('state',null,m);
+  const renamed=await action({type:'renameTeam',team:4,name:'Red XI'},m);assert.equal(renamed.status,200);assert.equal(renamed.state.teams[3].name,'Red XI');assert.deepEqual(renamed.state.draft,before.state.draft);assert.deepEqual(renamed.actor,before.actor);
+  assert.equal((await call('state',null,m)).state.teams[3].name,'Red XI');
+  const login=await call('login',{account:4,password:'a-long-mitch-password'});assert.equal(login.status,200);
 });
