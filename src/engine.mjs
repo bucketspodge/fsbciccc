@@ -33,7 +33,7 @@ const text = (x, max = 100) => {
 };
 // Permissions are read from the current competition, never from a manager token.
 export const commissionerPermissions = {
-  draft: "Open, pause and undo draft picks",
+  draft: "Open, pause and undo draft picks; manage soft timer",
   tests: "Open and finalise Tests; reopen results",
   scoring: "Fetch, review and correct player statistics",
   players: "Add players and import latest Test XIs and career statistics",
@@ -73,7 +73,7 @@ export function initial() {
     weights: [1, 20, 15, 5, 5, 10, 5],
     squadSize: 6,
     players: [],
-    draft: { status: "setup", order: [1, 2, 3, 4], mode: "snake", picks: [] },
+    draft: { status: "setup", order: [1, 2, 3, 4], mode: "snake", picks: [], timer: { seconds: 120, deadline: null, remaining: null } },
     matches: Array.from({ length: 4 }, (_, i) => ({
       id: i + 1,
       name: `Test ${i + 1}`,
@@ -700,6 +700,14 @@ export function validateBackup(b) {
       Array.isArray(d.picks),
     "draft settings",
   );
+  if (d.timer !== undefined) {
+    const t = d.timer;
+    bad(isObj(t) && draftTimerOptions.includes(t.seconds) &&
+      (t.deadline === null || (Number.isSafeInteger(t.deadline) && t.deadline >= 0)) &&
+      (t.remaining === null || (Number.isSafeInteger(t.remaining) && t.remaining >= 0 && t.remaining <= 3600000)) &&
+      (d.status === "live" && t.seconds ? t.deadline !== null : t.deadline === null) &&
+      (d.status === "paused" && t.seconds ? t.remaining !== null : t.remaining === null), "draft timer");
+  }
   let seq = order(x),
     taken = new Set();
   bad(d.picks.length <= seq.length, "too many draft picks");
@@ -1039,6 +1047,23 @@ export function validateCareerImport(s, bundle, now = Date.now()) {
     return {id:p.id, name:p.name, country:p.country, career};
   });
 }
+// The countdown is advisory only. No pick or lineup validation depends on it.
+export const draftTimerOptions = [0, 120, 300];
+export function draftTimer(d) {
+  return d.timer ?? { seconds: d.status === "setup" ? 120 : 0, deadline: null, remaining: null };
+}
+export function draftTimerRemaining(d, now = Date.now()) {
+  const t = draftTimer(d);
+  if (!t.seconds) return null;
+  if (d.status === "live" && t.deadline !== null) return Math.max(0, t.deadline - now);
+  if (d.status === "paused") return t.remaining ?? t.seconds * 1000;
+  if (d.status === "setup") return t.seconds * 1000;
+  return null;
+}
+function resetDraftTimer(d, now, seconds = draftTimer(d).seconds) {
+  d.timer = { seconds, deadline: d.status === "live" && seconds ? now + seconds * 1000 : null,
+    remaining: d.status === "paused" && seconds ? seconds * 1000 : null };
+}
 export function apply(s, actor, a, now = Date.now()) {
   expireOffers(s, now);
   const admin = actor.role === "admin",
@@ -1263,15 +1288,44 @@ export function apply(s, actor, a, now = Date.now()) {
           s.players.filter((p) => roles[p.role].includes("W")).length >= 4,
         "Not enough eligible players",
       );
+      const seconds = draftTimer(s.draft).seconds;
       s.draft.status = "live";
+      resetDraftTimer(s.draft, now, seconds);
       msg = "Draft opened";
       break;
     }
     case "pauseDraft": {
       needPermission("draft");
       assert(["live", "paused"].includes(s.draft.status), "Draft is not open");
-      s.draft.status = s.draft.status === "live" ? "paused" : "live";
-      msg = `Draft ${s.draft.status}`;
+      const d = s.draft, t = draftTimer(d), remaining = draftTimerRemaining(d, now);
+      d.status = d.status === "live" ? "paused" : "live";
+      d.timer = { seconds: t.seconds, deadline: d.status === "live" && t.seconds ? now + (remaining ?? t.seconds * 1000) : null,
+        remaining: d.status === "paused" && t.seconds ? remaining ?? t.seconds * 1000 : null };
+      msg = `Draft ${d.status}`;
+      break;
+    }
+    case "draftTimer": {
+      needPermission("draft");
+      const d = s.draft, t = draftTimer(d);
+      assert(d.status !== "complete", "Draft is complete");
+      assert(a.pick === d.picks.length, "Draft has moved on; refresh and try again");
+      if (a.command === "set") {
+        assert(draftTimerOptions.includes(a.seconds), "Choose 2 minutes, 5 minutes or unlimited");
+        resetDraftTimer(d, now, a.seconds);
+        msg = `Soft draft timer set to ${a.seconds ? a.seconds / 60 + " minutes" : "unlimited"}`;
+      } else {
+        assert(["live", "paused"].includes(d.status) && t.seconds, "No active draft timer");
+        if (a.command === "reset") {
+          resetDraftTimer(d, now);
+          msg = "Draft timer reset";
+        } else if (a.command === "extend") {
+          const remaining = (draftTimerRemaining(d, now) ?? 0) + 30000;
+          assert(remaining <= 3600000, "Timer cannot exceed one hour");
+          d.timer = { seconds: t.seconds, deadline: d.status === "live" ? now + remaining : null,
+            remaining: d.status === "paused" ? remaining : null };
+          msg = "Draft timer extended by 30 seconds";
+        } else throw new UserError("Unknown timer command");
+      }
       break;
     }
     case "pick": {
@@ -1297,6 +1351,7 @@ export function apply(s, actor, a, now = Date.now()) {
         s.draft.status = "complete";
         s.owner = ownersFromPicks(s);
       }
+      resetDraftTimer(s.draft, now);
       msg = `${s.teams.find((x) => x.id === t).name} drafted ${p.name}${admin && a.force === true ? " (administrator override)" : ""}`;
       break;
     }
@@ -1315,6 +1370,7 @@ export function apply(s, actor, a, now = Date.now()) {
       );
       s.draft.picks.pop();
       s.draft.status = "paused";
+      resetDraftTimer(s.draft, now);
       delete s.owner;
       msg = "Last draft pick reversed";
       break;

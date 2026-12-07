@@ -48,3 +48,6 @@
 .career-note { font-variant-numeric: tabular-nums; line-height: 1.5; overflow-wrap: anywhere; }
 .career-details { font-size: 0.85rem; margin: 3px 0; }
 .career-details summary { cursor: pointer; }
+
+/* Advisory draft countdown */
+.draft-timer{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;border-top:1px solid var(--line);margin-top:16px;padding-top:14px}.draft-timer-value{font-size:clamp(28px,5vw,40px);font-weight:800;font-variant-numeric:tabular-nums;line-height:1.2;color:var(--green)}.draft-timer-value.timer-orange{color:#a85b00}.draft-timer-value.timer-red{color:#a62f2c}.draft-timer-controls{display:grid;gap:8px}.draft-timer-controls button:disabled{opacity:1;cursor:default}

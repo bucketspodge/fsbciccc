@@ -81,3 +81,7 @@ Import independently via Admin > Import career Test statistics (or Commissioner 
 ### v0.2.16: Team names
 
 Use Admin > Team names > Use manager names > Save team names to draft under the four manager names. Existing names are not automatically reset on deployment. Once the draft is complete, managers may change their own team name in My team or Account; the administrator can change names at any stage without unlocking draft settings. See CHANGES-v0.2.16.md. All 78 automated tests pass; browser verification is outstanding.
+
+### v0.2.17: Soft draft timer
+
+In Draft, select 2 min (default), 5 min or Unlimited before opening the draft. Admin or commissioners with draft permission can change the duration, reset or extend the countdown; Pause and Resume also freeze and continue the clock. Expiry never blocks a legal pick or skips a manager. See CHANGES-v0.2.17.md. All 83 automated tests pass; browser verification remains outstanding.

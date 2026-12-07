@@ -26,12 +26,14 @@ import {
   validateLastTestXI,
   validateCareerImport,
   commissionerPermissions,
-} from "./engine.js?v=0.2.16";
+  draftTimer,
+  draftTimerRemaining,
+} from "./engine.js?v=0.2.17";
 import {
   defaultDraftFilters,
   draftPlayerRows,
-} from "./draft-filters.js?v=0.2.16";
-import { scoringWeightsView } from "./scoring-editor.js?v=0.2.16";
+} from "./draft-filters.js?v=0.2.17";
+import { scoringWeightsView } from "./scoring-editor.js?v=0.2.17";
 const $ = (id) => document.getElementById(id),
   e = (v) =>
     String(v ?? "").replace(
@@ -143,6 +145,8 @@ function toast(msg, bad = false) {
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => (n.style.display = "none"), 4500);
 }
+let clockOffset = Date.now() - performance.now();
+const draftNow = () => performance.now() + clockOffset;
 async function api(path, data) {
   if (demo) {
     if (path === "login") {
@@ -163,6 +167,7 @@ async function api(path, data) {
     }
     return { state: visible(demoState, actor), actor, version };
   }
+  const sent = performance.now();
   let res = await fetch("/api/" + path, {
     method: data ? "POST" : "GET",
     headers: {
@@ -186,6 +191,7 @@ async function api(path, data) {
     throw Error("Your session has ended. Please sign in again.");
   }
   if (!res.ok) throw Error(j.error || "Request failed");
+  if (Number.isFinite(j.serverTime)) clockOffset = j.serverTime - (sent + performance.now()) / 2;
   return j;
 }
 async function load(renderNow = true) {
@@ -427,10 +433,33 @@ function refreshDraftResults() {
   const results = $("draft-results");
   if (results) results.innerHTML = draftResults();
 }
+function timerLabel() {
+  const d = s.draft, t = draftTimer(d), left = draftTimerRemaining(d, draftNow());
+  if (!t.seconds) return { text: "Unlimited", note: "No countdown", tone: "" };
+  if (left === null) return { text: "Not started", note: "Set a timer to begin", tone: "" };
+  const seconds = Math.ceil(left / 1000);
+  return { text: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2,"0")}`,
+    note: d.status === "setup" ? "Per pick · soft limit" : d.status === "paused" ? "Paused" : seconds === 0 ? "Time expired — you can still draft" : "Soft limit · pick stays open",
+    tone: seconds <= 10 && d.status === "live" ? "timer-red" : seconds <= 30 && d.status === "live" ? "timer-orange" : "" };
+}
+function tickDraftTimer() {
+  const el = $("draft-timer-value"), note = $("draft-timer-note");
+  if (!el || !note || !s) return;
+  const t = timerLabel();
+  el.textContent = t.text;
+  el.className = "draft-timer-value " + t.tone;
+  if (note.textContent !== t.note) note.textContent = t.note;
+}
+function draftTimerView() {
+  const d = s.draft, t = draftTimer(d), label = timerLabel();
+  if (d.status === "complete") return "";
+  const action = (command, extra = {}) => ({type: "draftTimer", command, pick: d.picks.length, ...extra});
+  return `<div class="draft-timer"><div><small>Pick timer</small><div id="draft-timer-value" class="draft-timer-value ${label.tone}" role="timer">${e(label.text)}</div><small id="draft-timer-note" aria-live="polite">${e(label.note)}</small></div>${can("draft") ? `<div class="draft-timer-controls"><div class="row">${[[120,"2 min"],[300,"5 min"],[0,"Unlimited"]].map(([seconds, title]) => btn(title, action("set", {seconds}), t.seconds === seconds ? "" : "secondary", t.seconds === seconds)).join("")}</div>${["live","paused"].includes(d.status) && t.seconds ? `<div class="row">${btn("Reset timer", action("reset"), "secondary")}${btn("+30 seconds", action("extend"), "secondary")}</div>` : ""}<small>Changing duration restarts the current countdown.</small></div>` : ""}</div>`;
+}
 function draft() {
   let next = order(s)[s.draft.picks.length];
   let force = admin() && forcePick;
-  return `<h1>Draft room</h1><p class="muted">${s.squadSize} rounds · ${e(s.draft.mode)} draft · one owner per player</p><div class="card"><div class="row between"><div>${chip(s.draft.status)}<h2 style="margin-top:8px">${next ? e(team(next).name) + " on the clock" : "Draft complete"}</h2><small>Pick ${Math.min(s.draft.picks.length + 1, s.squadSize * 4)} of ${s.squadSize * 4}</small></div><div class="row">${can("draft") ? (s.draft.status === "setup" ? btn("Open draft", { type: "startDraft" }) : ["paused", "live"].includes(s.draft.status) ? btn(s.draft.status === "live" ? "Pause" : "Resume", { type: "pauseDraft" }, "secondary") : "") + (s.draft.picks.length ? btn("Undo last pick", { type: "undoPick" }, "secondary") : "") : ""}</div></div></div><div class="card"><h2>Draft board</h2>${table(
+  return `<h1>Draft room</h1><p class="muted">${s.squadSize} rounds · ${e(s.draft.mode)} draft · one owner per player</p><div class="card"><div class="row between"><div>${chip(s.draft.status)}<h2 style="margin-top:8px">${next ? e(team(next).name) + " on the clock" : "Draft complete"}</h2><small>Pick ${Math.min(s.draft.picks.length + 1, s.squadSize * 4)} of ${s.squadSize * 4}</small></div><div class="row">${can("draft") ? (s.draft.status === "setup" ? btn("Open draft", { type: "startDraft" }) : ["paused", "live"].includes(s.draft.status) ? btn(s.draft.status === "live" ? "Pause" : "Resume", { type: "pauseDraft" }, "secondary") : "") + (s.draft.picks.length ? btn("Undo last pick", { type: "undoPick" }, "secondary") : "") : ""}</div></div>${draftTimerView()}</div><div class="card"><h2>Draft board</h2>${table(
     ["Round", ...s.draft.order.map((t) => team(t).name)],
     Array.from({ length: s.squadSize }, (_, r) => [
       r + 1,
@@ -1585,7 +1614,7 @@ async function poll(force = false) {
   )
     return;
   let interval =
-    s.draft.status === "live" && ["Draft", "Overview"].includes(tab)
+    (tab === "Draft" && s.draft.status !== "complete") || (s.draft.status === "live" && tab === "Overview")
       ? 5000
       : 60000;
   if (!force && Date.now() - lastPoll < interval) return;
@@ -1612,6 +1641,7 @@ async function poll(force = false) {
   } catch {}
 }
 setInterval(poll, 5000);
+setInterval(tickDraftTimer, 250);
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) poll(true);
 });

@@ -13,7 +13,7 @@ import {
   searchSeries,
   loadSeriesSetup,
 } from "./provider.mjs";
-export const VERSION = "0.2.16";
+export const VERSION = "0.2.17";
 const json = (x, status = 200, extra = {}) =>
   new Response(JSON.stringify(x), {
     status,
@@ -480,6 +480,7 @@ const stateReply = async (e, actor) => {
   return json({
     version,
     state: visible(s, actor),
+    serverTime: Date.now(),
     actor: { role: actor.role, team: actor.team, permissions: grants(s, actor) },
   });
 };
