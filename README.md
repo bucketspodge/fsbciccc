@@ -85,3 +85,7 @@ Use Admin > Team names > Use manager names > Save team names to draft under the 
 ### v0.2.17: Soft draft timer
 
 In Draft, select 2 min (default), 5 min or Unlimited before opening the draft. Admin or commissioners with draft permission can change the duration, reset or extend the countdown; Pause and Resume also freeze and continue the clock. Expiry never blocks a legal pick or skips a manager. See CHANGES-v0.2.17.md. All 83 automated tests pass; browser verification remains outstanding.
+
+### v0.2.18: Public spectator scoreboard
+
+Share `/spectator.html` (or `#matches`, `#ladder`, `#players` tabs) without a manager login. Public views contain fantasy match scores, standings and a sortable current-series player leaderboard, not private account or planning data. Only committed stats from opened/finalised Tests are published. No database migration or provider calls are needed. See CHANGES-v0.2.18.md. All 88 automated tests pass; local browser navigation was blocked and live interface verification is outstanding.

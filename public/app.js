@@ -28,12 +28,12 @@ import {
   commissionerPermissions,
   draftTimer,
   draftTimerRemaining,
-} from "./engine.js?v=0.2.17";
+} from "./engine.js?v=0.2.18";
 import {
   defaultDraftFilters,
   draftPlayerRows,
-} from "./draft-filters.js?v=0.2.17";
-import { scoringWeightsView } from "./scoring-editor.js?v=0.2.17";
+} from "./draft-filters.js?v=0.2.18";
+import { scoringWeightsView } from "./scoring-editor.js?v=0.2.18";
 const $ = (id) => document.getElementById(id),
   e = (v) =>
     String(v ?? "").replace(
@@ -255,7 +255,7 @@ function login() {
   $("nav").innerHTML = "";
   $("identity").textContent = "";
   $("app").innerHTML =
-    `<div class="card login"><h1>Competition sign in</h1><p class="muted">Managers access their own team. Administrator controls the competition.</p>${demo ? '<div class="demo">Local demonstration · no external data or accounts. Choose any role; password not required.</div>' : ""}${form("login", `<div class="stack" style="margin-bottom:15px">${field("Account", `<select name="account">${opts([["admin", "Administrator"], ...demoState.teams.map((t) => [t.id, demo ? `Team ${t.id} · ${t.name}` : managerNames[t.id - 1]])], "admin")}</select>`)}${demo ? "" : field("Password", inp("password", "", "password", 'required autocomplete="current-password"'))}</div>`, "Sign in")}</div>`;
+    `<div class="card login"><h1>Competition sign in</h1><p class="muted">Managers access their own team. Administrator controls the competition.</p>${demo ? '<div class="demo">Local demonstration · no external data or accounts. Choose any role; password not required.</div>' : ""}${form("login", `<div class="stack" style="margin-bottom:15px">${field("Account", `<select name="account">${opts([["admin", "Administrator"], ...demoState.teams.map((t) => [t.id, demo ? `Team ${t.id} · ${t.name}` : managerNames[t.id - 1]])], "admin")}</select>`)}${demo ? "" : field("Password", inp("password", "", "password", 'required autocomplete="current-password"'))}</div>`, "Sign in")}${demo ? "" : '<p class="section"><a href="/spectator.html">View public matches, ladder and player scores</a> · No sign-in required</p>'}</div>`;
 }
 function registration() {
   $("nav").innerHTML = "";
@@ -1068,7 +1068,7 @@ function render() {
       (t) =>
         `<button data-tab="${e(t)}" class="${t === tab ? "active" : ""}">${e(t)}${t === "Trades" && incoming() ? ` (${incoming()})` : ""}</button>`,
     )
-    .join("");
+    .join("") + (demo ? "" : '<a class="spectator-link" href="/spectator.html">Public results</a>');
   $("app").innerHTML =
     (demo
       ? '<div class="demo">Demonstration only · example players, local storage, no external API. <button class="secondary" id="reset-demo">Reset demo</button></div>'

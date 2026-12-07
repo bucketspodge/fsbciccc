@@ -51,3 +51,6 @@
 
 /* Advisory draft countdown */
 .draft-timer{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;border-top:1px solid var(--line);margin-top:16px;padding-top:14px}.draft-timer-value{font-size:clamp(28px,5vw,40px);font-weight:800;font-variant-numeric:tabular-nums;line-height:1.2;color:var(--green)}.draft-timer-value.timer-orange{color:#a85b00}.draft-timer-value.timer-red{color:#a62f2c}.draft-timer-controls{display:grid;gap:8px}.draft-timer-controls button:disabled{opacity:1;cursor:default}
+
+/* Public spectator navigation */
+.spectator-link{white-space:nowrap;color:var(--green);padding:10px 14px;text-decoration:none;font-size:14px;font-weight:650}.spectator-login{color:white;font-weight:650;font-size:13px;text-align:right}.spectator-link:hover,.spectator-login:hover{text-decoration:underline}.spectator-link:focus-visible,.spectator-login:focus-visible{outline:2px solid currentColor;outline-offset:2px}

@@ -1,3 +1,4 @@
+import { spectatorView } from "./spectator.mjs";
 import {
   initial,
   apply,
@@ -13,7 +14,7 @@ import {
   searchSeries,
   loadSeriesSetup,
 } from "./provider.mjs";
-export const VERSION = "0.2.17";
+export const VERSION = "0.2.18";
 const json = (x, status = 200, extra = {}) =>
   new Response(JSON.stringify(x), {
     status,
@@ -489,6 +490,11 @@ export default {
     let u = new URL(r.url);
     if (!u.pathname.startsWith("/api/")) return e.ASSETS.fetch(r);
     try {
+      if (u.pathname === "/api/spectator") {
+        if (r.method !== "GET") return json({error:"Read-only endpoint"},405,{Allow:"GET"});
+        const row = await e.DB.prepare("SELECT version,data FROM competition WHERE id=1").first();
+        return json(spectatorView(row ? JSON.parse(row.data) : initial()));
+      }
       const issues = configurationIssues(e);
       if (issues.length) {
         console.warn(
