@@ -104,6 +104,16 @@ test("four-round workflow including 0–0 draw, finals, manual protection", () =
         });
     let m = s.matches[match - 1],
       id = m.lineups[1][0];
+    // v0.2.21: an API import, then a manual correction, then another import:
+    // the corrected fields stay as entered
+    m.review = { stats: { [id]: Array(14).fill(99) }, warnings: [] };
+    act(s, { type: "publishReview", match });
+    act(s, {
+      type: "stats",
+      match,
+      player: id,
+      values: Array(14).fill(match === 1 ? 0 : 1),
+    });
     m.review = { stats: { [id]: Array(14).fill(99) }, warnings: [] };
     act(s, { type: "publishReview", match });
     assert.equal(m.stats[id][0], match === 1 ? 0 : 1);

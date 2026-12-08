@@ -80,11 +80,12 @@ test("flagged player with stale figures blocks finalising until reviewed (review
   m.review = parseScorecard(day(20, false), s.players);
   act(s, { type: "publishReview", match: 1 });
   assert.equal(m.stats.p0[0], 20);
-  // Day 2: Player 0 now involved in a run-out, so the record is flagged and skipped
+  // Day 2 (v0.2.21): Player 0 scores 85 and is involved in a run-out. His other
+  // figures update straight away; only the run-out needs classifying.
   m.review = parseScorecard(day(85, true), s.players);
   act(s, { type: "publishReview", match: 1, accept: true });
-  assert.equal(m.stats.p0[0], 20); // still Day 1 figures
-  assert.ok(m.unresolved.p0);
+  assert.equal(m.stats.p0[0], 85);
+  assert.match(m.unresolved.p0[0], /Classify a run-out/);
   for (let t = 1; t <= 4; t++)
     for (let id of m.lineups[t])
       if (!m.stats[id]) m.stats[id] = Array(14).fill(0);
@@ -94,37 +95,88 @@ test("flagged player with stale figures blocks finalising until reviewed (review
   );
   // managers do not see internal review flags
   assert.equal(visible(s, manager(1)).matches[0].unresolved, undefined);
-  // option A: correct manually
+  // record the run-out as direct: only the run-out field changes, nothing is frozen
   act(s, {
     type: "stats",
     match: 1,
     player: "p0",
-    values: [85, ...Array(13).fill(0)],
+    values: [85, 0, 0, 0, 0, 1, ...Array(8).fill(0)],
   });
+  assert.equal(m.unresolved.p0, undefined);
+  assert.equal(m.overrides.p0, undefined);
+  // a later import updates his runs, keeps the run-out, and does not ask again
+  m.review = parseScorecard(day(110, true), s.players);
+  act(s, { type: "publishReview", match: 1, accept: true });
+  assert.equal(m.stats.p0[0], 110);
+  assert.equal(m.stats.p0[5], 1);
   assert.equal(m.unresolved.p0, undefined);
   act(s, { type: "finalise", match: 1 });
 });
 
-test("flagged player can be confirmed as-is; a later clean import also clears the flag", () => {
+test("withheld player (wicket count mismatch) keeps stale figures until corrected or confirmed", () => {
   let s = drafted(),
     m = s.matches[0];
+  const mismatch = (runs) => {
+    let c = day(runs, false);
+    c.data.scorecard[0].bowling[0].w = 2; // summary disagrees with the dismissal records
+    return c;
+  };
   m.review = parseScorecard(day(20, false), s.players);
   act(s, { type: "publishReview", match: 1 });
-  m.review = parseScorecard(day(30, true), s.players);
+  let bowlerBefore = [...m.stats.p15];
+  m.review = parseScorecard(mismatch(30), s.players);
   act(s, { type: "publishReview", match: 1, accept: true });
+  assert.deepEqual(m.stats.p15, bowlerBefore); // withheld
+  assert.equal(m.stats.p0[0], 30); // everyone else updated
+  assert.ok(m.unresolved.p15);
   assert.throws(
-    () => apply(s, manager(1), { type: "confirmFlag", match: 1, player: "p0" }),
+    () => apply(s, manager(1), { type: "confirmFlag", match: 1, player: "p15" }),
     /Administrator only/,
   );
-  act(s, { type: "confirmFlag", match: 1, player: "p0" });
-  assert.match(s.activity[0].message, /confirmed for Player 0 after review/);
-  m.review = parseScorecard(day(40, true), s.players);
+  act(s, { type: "confirmFlag", match: 1, player: "p15" });
+  assert.match(s.activity[0].message, /confirmed for Player 15 after review/);
+  m.review = parseScorecard(mismatch(40), s.players);
   act(s, { type: "publishReview", match: 1, accept: true });
-  assert.ok(m.unresolved.p0);
+  assert.ok(m.unresolved.p15); // still inconsistent: flagged again
   m.review = parseScorecard(day(45, false), s.players);
   act(s, { type: "publishReview", match: 1 });
-  assert.equal(m.unresolved.p0, undefined);
+  assert.equal(m.unresolved.p15, undefined);
   assert.equal(m.stats.p0[0], 45);
+});
+
+test("run-outs: each new run-out asks once; earlier classification is kept", () => {
+  let s = drafted(),
+    m = s.matches[0];
+  m.review = parseScorecard(day(10, true), s.players);
+  act(s, { type: "publishReview", match: 1, accept: true });
+  act(s, { type: "confirmFlag", match: 1, player: "p0" });
+  m.review = parseScorecard(day(15, true), s.players);
+  act(s, { type: "publishReview", match: 1, accept: true });
+  assert.equal(m.unresolved.p0, undefined); // same single run-out: not asked again
+  let two = day(20, true);
+  two.data.scorecard[0].catching[0].runout = 2; // a second run-out
+  m.review = parseScorecard(two, s.players);
+  act(s, { type: "publishReview", match: 1, accept: true });
+  assert.match(m.unresolved.p0[0], /Classify a run-out|Classify 2 run-outs/);
+  assert.equal(m.stats.p0[0], 20);
+});
+
+test("lower provider figures are held unless explicitly accepted", () => {
+  let s = drafted(),
+    m = s.matches[0];
+  m.review = parseScorecard(day(60, false), s.players);
+  act(s, { type: "publishReview", match: 1 });
+  // a faulty or partial card shows fewer runs
+  m.review = parseScorecard(day(0, false), s.players);
+  act(s, { type: "publishReview", match: 1 });
+  assert.equal(m.stats.p0[0], 60);
+  assert.match(m.unresolved.p0[0], /lower than published: runs \(1st innings\)/);
+  assert.match(m.lastUpdate.message, /1 with lower figures held/);
+  // a genuine correction can be accepted explicitly
+  m.review = parseScorecard(day(56, false), s.players);
+  act(s, { type: "publishReview", match: 1, accept: true, acceptLower: true });
+  assert.equal(m.stats.p0[0], 56);
+  assert.equal(m.unresolved.p0, undefined);
 });
 
 test("restore validation rejects damaged competition data (reviewer's scenario)", () => {

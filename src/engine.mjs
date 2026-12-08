@@ -1077,6 +1077,54 @@ function resetDraftTimer(d, now, seconds = draftTimer(d).seconds) {
   d.timer = { seconds, deadline: d.status === "live" && seconds ? now + seconds * 1000 : null,
     remaining: d.status === "paused" && seconds ? seconds * 1000 : null };
 }
+// Statistic positions: 7 per innings. Run-out fields are never written by API imports,
+// because the provider cannot say whether a run-out was direct or assisted.
+export const RUNOUT_FIELDS = [5, 6, 12, 13];
+const statNames = [
+  "runs",
+  "unassisted wickets",
+  "assisted wickets",
+  "catches",
+  "stumpings",
+  "direct run-outs",
+  "assisted run-outs",
+];
+export const statName = (i) =>
+  `${statNames[i % 7]} (${i < 7 ? "1st" : "2nd"} innings)`;
+const isRunoutReason = (why) => /^Run-out needs manual entry/.test(String(why));
+// What publishing a staged review would do for each player, without changing anything.
+// Used by publishReview and by the review screen so both always agree.
+export function reviewPlan(s, m, r = m.review) {
+  const flagged = r?.flagged || {},
+    plan = {};
+  for (const [id, values] of Object.entries(r?.stats || {})) {
+    const reasons = flagged[id] || [],
+      runoutOnly = reasons.length > 0 && reasons.every(isRunoutReason);
+    if (reasons.length && !runoutOnly) {
+      plan[id] = { action: "withheld", reasons };
+      continue;
+    }
+    const keep = overrideFields(m.overrides?.[id]),
+      old = m.stats[id],
+      next = values.map((v, i) =>
+        RUNOUT_FIELDS.includes(i)
+          ? old
+            ? old[i]
+            : 0
+          : keep.includes(i) && old
+            ? old[i]
+            : v,
+      ),
+      lower = old ? next.flatMap((v, i) => (v < old[i] ? [i] : [])) : [];
+    // Run-outs need a person to classify them once per new run-out.
+    const runouts = r.runouts ? r.runouts[id] || 0 : runoutOnly ? 1 : 0,
+      classify = runoutOnly && runouts > (m.runoutReviewed?.[id] || 0);
+    plan[id] = { action: lower.length ? "lower" : "apply", next, lower, runouts, classify, reasons };
+  }
+  for (const [id, reasons] of Object.entries(flagged))
+    if (!plan[id]) plan[id] = { action: "withheld", reasons };
+  return plan;
+}
 export function apply(s, actor, a, now = Date.now()) {
   expireOffers(s, now);
   const admin = actor.role === "admin",
@@ -1530,17 +1578,22 @@ export function apply(s, actor, a, now = Date.now()) {
         validStats(a.values),
         "Enter 14 non-negative whole-number statistics",
       );
-      let before = m.stats[p.id],
+      // Only fields that differ from what is stored (or from zero, if nothing is
+      // stored yet) are protected from later API imports. Run-out fields are never
+      // written by imports, so they need no protection.
+      let before = m.stats[p.id] || empty(),
         kept = overrideFields(m.overrides[p.id]),
-        changed = before
-          ? a.values.flatMap((v, i) => (v !== before[i] ? [i] : []))
-          : a.values.map((_, i) => i);
+        changed = a.values.flatMap((v, i) =>
+          v !== before[i] && !RUNOUT_FIELDS.includes(i) ? [i] : [],
+        );
       m.stats[p.id] = [...a.values];
       m.overrides[p.id] = [...new Set([...kept, ...changed])].sort(
         (x, y) => x - y,
       );
       if (!m.overrides[p.id].length) delete m.overrides[p.id];
       if (m.unresolved) delete m.unresolved[p.id];
+      // Saving a player's figures counts as reviewing the run-outs known so far.
+      (m.runoutReviewed ??= {})[p.id] = m.runoutCounts?.[p.id] || 0;
       msg = `Manual statistics saved for ${p.name}`;
       break;
     }
@@ -1566,6 +1619,7 @@ export function apply(s, actor, a, now = Date.now()) {
         "No statistics stored for this player: enter them manually",
       );
       delete m.unresolved[p.id];
+      (m.runoutReviewed ??= {})[p.id] = m.runoutCounts?.[p.id] || 0;
       msg = `Current statistics confirmed for ${p.name} after review`;
       break;
     }
@@ -1761,39 +1815,63 @@ export function apply(s, actor, a, now = Date.now()) {
         !r.warnings.length || (!legacy && a.accept === true),
         "Review has data warnings. Confirm 'Publish clean records' to skip flagged players, or use manual entry.",
       );
-      let flagged = r.flagged || {},
-        applied = 0;
+      const plan = reviewPlan(s, m, r),
+        inPool = (id) => s.players.some((p) => p.id === id);
+      let applied = 0,
+        withheld = 0,
+        lowered = 0,
+        toClassify = 0;
       m.unresolved ??= {};
-      // A flagged player's stored figures may be out of date: keep them marked for
-      // review until the administrator corrects or confirms them.
-      for (let [id, reasons] of Object.entries(flagged))
-        if (s.players.some((p) => p.id === id)) m.unresolved[id] = reasons;
-      for (let [id, values] of Object.entries(r.stats)) {
-        if (flagged[id]) continue;
-        delete m.unresolved[id];
-        let keep = overrideFields(m.overrides[id]),
-          old = m.stats[id];
-        m.stats[id] = values.map((v, i) =>
-          keep.includes(i) && old ? old[i] : v,
-        );
+      m.runoutCounts ??= {};
+      const published = new Set();
+      for (const [id, step] of Object.entries(plan)) {
+        if (!inPool(id)) continue;
+        if (step.action === "withheld") {
+          // Stored figures may be out of date: keep marked until corrected or confirmed.
+          m.unresolved[id] = step.reasons;
+          withheld++;
+          continue;
+        }
+        if (step.action === "lower" && a.acceptLower !== true) {
+          // Never quietly lower published figures: a partial or faulty provider card
+          // must not wipe out runs or wickets already counted.
+          m.unresolved[id] = [
+            `Provider figures lower than published: ${step.lower.map(statName).join(", ")}. Check the official scorecard; publish with "Accept lower figures" only if it is a genuine correction.`,
+          ];
+          lowered++;
+          continue;
+        }
+        m.stats[id] = step.next;
+        published.add(id);
         applied++;
+        if (r.runouts) m.runoutCounts[id] = step.runouts;
+        if (step.classify) {
+          m.unresolved[id] = [
+            `Classify ${step.runouts === 1 ? "a run-out" : step.runouts + " run-outs"} as direct or assisted (other statistics were updated)`,
+          ];
+          toClassify++;
+        } else delete m.unresolved[id];
       }
       if (r.appearances) {
         m.appearances ??= {};
         for (const [id,status] of Object.entries(r.appearances))
-          if (!flagged[id] && s.players.some(p=>p.id===id) && ["inferred","substitute"].includes(status)) {
+          if (published.has(id) && ["inferred","substitute"].includes(status)) {
             // Never downgrade batting/bowling evidence on a later partial card.
             if (m.appearances[id] !== "inferred" || status === "inferred") m.appearances[id] = status;
           }
       }
-      let skipped = Object.keys(flagged).length;
+      const notes = [
+        withheld && `${withheld} withheld for manual entry`,
+        lowered && `${lowered} with lower figures held for review`,
+        toClassify && `${toClassify} run-out${toClassify > 1 ? "s" : ""} to classify`,
+      ].filter(Boolean);
       m.lastUpdate = {
         at: new Date(now).toISOString(),
         status: "published",
-        message: `${applied} players published${skipped ? `; ${skipped} flagged for manual entry` : ""}`,
+        message: `${applied} players published${notes.length ? "; " + notes.join("; ") : ""}`,
       };
       m.review = null;
-      msg = `Test ${m.id} scorecard published${skipped ? ` (${skipped} players need manual entry)` : ""}`;
+      msg = `Test ${m.id} scorecard published${notes.length ? ` (${notes.join("; ")})` : ""}`;
       break;
     }
     case "reopenMatch": {
@@ -1877,6 +1955,8 @@ export function visible(s, actor, now = Date.now()) {
       delete m.apiId;
       delete m.overrides;
       delete m.unresolved;
+      delete m.runoutCounts;
+      delete m.runoutReviewed;
       m.appearances = Object.fromEntries(s.players.map(p=>[p.id,appearanceStatus(m,p.id)]).filter(([,status])=>status!=="unknown"));
       delete m.appearanceOverrides;
     }

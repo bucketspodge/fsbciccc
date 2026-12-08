@@ -327,8 +327,11 @@ test("publish: clean records applied with confirmation, flagged players untouche
   act(s, { type: "publishReview", match: 1, accept: true });
   assert.equal(m.stats.q0[0], 45); // manual field kept
   assert.equal(m.stats.q1[1], 1); // API fields applied
-  assert.equal(m.stats.q4[0], 7); // flagged run-out fielder untouched
-  assert.match(m.lastUpdate.message, /1 flagged/);
+  // v0.2.21: the run-out fielder is no longer withheld, but this card shows fewer
+  // runs than already published (7 -> 0), so his record is held for review
+  assert.equal(m.stats.q4[0], 7);
+  assert.match(m.unresolved.q4[0], /lower than published/);
+  assert.match(m.lastUpdate.message, /1 with lower figures held/);
   // structural problems still block
   m.review = parseScorecard(card({ inning: "Mystery" }), s.players);
   assert.throws(

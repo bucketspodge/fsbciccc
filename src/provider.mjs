@@ -20,7 +20,7 @@ export function parseScorecard(payload, players) {
     warnings = new Set(),
     blocking = new Set(),
     flagged = {},
-    seen = new Set(), appearances = {}, identities = new Map();
+    seen = new Set(), appearances = {}, identities = new Map(), runouts = {};
   const byId = new Map(
     players.filter((p) => p.apiId).map((p) => [String(p.apiId), p]),
   );
@@ -160,6 +160,8 @@ export function parseScorecard(payload, players) {
       }
       add(f.catcher, inn, 3, f.catch ?? 0);
       add(f.catcher, inn, 4, f.stumped ?? 0);
+      if (p && Number.isSafeInteger(f.runout) && f.runout > 0)
+        runouts[p.id] = (runouts[p.id] || 0) + f.runout;
       if ((f.runout ?? 0) > 0)
         flag(
           f.catcher,
@@ -171,12 +173,14 @@ export function parseScorecard(payload, players) {
         add(ev.fielder, inn, 3, ev.catches);
         add(ev.fielder, inn, 4, ev.stumpings);
       }
+      if (ev.runouts && !summary.has(id)) runouts[id] = (runouts[id] || 0) + ev.runouts;
       if (ev.runouts) flag(ev.fielder, `Run-out needs manual entry: ${ev.fielder.name || "unknown"}`);
     }
   }
   return {
     stats,
     appearances,
+    runouts,
     warnings: [...warnings],
     blocking: [...blocking],
     flagged,

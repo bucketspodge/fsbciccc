@@ -20,6 +20,8 @@ import {
   validatePlayerImport,
   validateSeriesImport,
   overrideFields,
+  reviewPlan,
+  statName,
   tradingStatus,
   freeAgents,
   activeLoan,
@@ -30,12 +32,12 @@ import {
   commissionerPermissions,
   draftTimer,
   draftTimerRemaining,
-} from "./engine.js?v=0.2.20";
+} from "./engine.js?v=0.2.21";
 import {
   defaultDraftFilters,
   draftPlayerRows,
-} from "./draft-filters.js?v=0.2.20";
-import { scoringWeightsView } from "./scoring-editor.js?v=0.2.20";
+} from "./draft-filters.js?v=0.2.21";
+import { scoringWeightsView } from "./scoring-editor.js?v=0.2.21";
 const $ = (id) => document.getElementById(id),
   e = (v) =>
     String(v ?? "").replace(
@@ -691,29 +693,47 @@ function unresolvedView(x) {
 }
 function reviewView(x) {
   let r = x.review,
-    flagged = r.flagged || {},
     blocking = r.blocking || [],
     legacy = !Array.isArray(r.blocking),
     canAccept = !legacy && !blocking.length,
-    n = Object.keys(flagged).length;
+    plan = reviewPlan(s, x, r),
+    count = (k) => Object.values(plan).filter((p) => p.action === k).length,
+    withheld = count("withheld"),
+    lower = count("lower"),
+    status = (id) => {
+      const p = plan[id];
+      if (!p) return "Ready";
+      if (p.action === "withheld") return "<strong>Withheld: manual entry needed</strong>";
+      if (p.action === "lower")
+        return `<strong>Held: lower than published</strong><br><small>${e(p.lower.map(statName).join(", "))}</small>`;
+      return (
+        (p.classify ? "Updates; <strong>classify run-out</strong>" : "Ready") +
+        (x.overrides[id] ? "<br><small>Manual fields kept</small>" : "")
+      );
+    };
+  const publishBtn = !r.warnings.length
+    ? btn("Publish validated import", { type: "publishReview", match: x.id })
+    : canAccept
+      ? btn(`Publish clean records${withheld ? ` (withhold ${withheld})` : ""}`, { type: "publishReview", match: x.id, accept: true })
+      : btn("Publish validated import", { type: "publishReview", match: x.id }, "", true);
+  const lowerBtn =
+    lower && canAccept
+      ? btn(`Publish and accept lower figures (${lower})`, { type: "publishReview", match: x.id, accept: true, acceptLower: true }, "secondary")
+      : "";
   return `<div class="card"><h2>Pending API review</h2><p>${e(new Date(r.at).toLocaleString())} · ${Object.keys(r.stats).length} player records</p>${blocking.length ? `<p><strong>Scorecard structure problems (cannot publish):</strong></p>${blocking.map((w) => `<p class="chip warn">${e(w)}</p>`).join("")}` : ""}${r.warnings
     .filter((w) => !blocking.includes(w))
     .map((w) => `<p class="chip warn">${e(w)}</p>`)
     .join("")}${table(
-    ["Player", "1st inn.", "2nd inn.", "Total", "Appearance evidence", "Status"],
+    ["Player", "On publish", "1st inn.", "2nd inn.", "Total", "Appearance evidence"],
     Object.entries(r.stats).map(([id, v]) => [
       e(player(id)?.name),
+      status(id),
       score(v.slice(0, 7), s.weights),
       score(v.slice(7), s.weights),
       score(v, s.weights),
       e(appearanceLabels[r.appearances?.[id] ?? "unknown"]),
-      flagged[id]
-        ? "<strong>Manual entry needed</strong>"
-        : x.overrides[id]
-          ? "Manual fields kept"
-          : "Ready",
     ]),
-  )}<div class="row">${!r.warnings.length ? btn("Publish validated import", { type: "publishReview", match: x.id }) : canAccept ? btn(`Publish clean records${n ? ` (skip ${n} flagged)` : ""}`, { type: "publishReview", match: x.id, accept: true }) : btn("Publish validated import", { type: "publishReview", match: x.id }, "", true)}${btn("Discard import", { type: "discardReview", match: x.id }, "secondary")}</div>${r.warnings.length && canAccept ? '<p class="muted">Flagged players are not changed: enter their statistics manually. Players not in the pool are ignored. Known substitute fielding points count, but do not confirm an appearance.</p>' : ""}</div>`;
+  )}<div class="row">${publishBtn}${lowerBtn}${btn("Discard import", { type: "discardReview", match: x.id }, "secondary")}</div><p class="muted">Points shown are from the provider and exclude run-outs, which are always entered manually. Run-out fielders' other statistics are updated; classify each new run-out as direct or assisted under Manual player statistics. Withheld players keep their current figures until corrected or confirmed. Figures lower than already published are held unless you accept them. Players not in the pool are ignored. Known substitute fielding points count but do not confirm an appearance.</p></div>`;
 }
 function bulkImportView() {
   return `<div class="section" style="border-top:1px solid #dce5df;padding-top:18px"><h3>Bulk import players</h3>${s.draft.status !== "setup" ? '<p class="muted">The draft has started: new players join as undrafted players that managers can sign with a swap.</p>' : ""}<p class="muted">Paste three columns (Name, Country, Role) from Excel or Google Sheets, or upload a CSV. A fourth Provider ID column is optional. Maximum 200 players per import.</p><label>Upload CSV or TSV file<input type="file" id="player-import-file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain"></label><label>Player data<textarea id="player-import-text" rows="7" style="display:block;width:100%;box-sizing:border-box" placeholder="Name,Country,Role,Provider ID&#10;Example Player,Australia,Batter,&#10;Example Bowler,New Zealand,Bowler,"></textarea></label><div class="row"><button type="button" id="preview-players">Preview import</button></div><div id="player-import-preview" aria-live="polite"></div></div>`;
