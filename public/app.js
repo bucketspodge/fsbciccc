@@ -28,12 +28,12 @@ import {
   commissionerPermissions,
   draftTimer,
   draftTimerRemaining,
-} from "./engine.js?v=0.2.18";
+} from "./engine.js?v=0.2.19";
 import {
   defaultDraftFilters,
   draftPlayerRows,
-} from "./draft-filters.js?v=0.2.18";
-import { scoringWeightsView } from "./scoring-editor.js?v=0.2.18";
+} from "./draft-filters.js?v=0.2.19";
+import { scoringWeightsView } from "./scoring-editor.js?v=0.2.19";
 const $ = (id) => document.getElementById(id),
   e = (v) =>
     String(v ?? "").replace(

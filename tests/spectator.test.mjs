@@ -9,3 +9,29 @@ test('leaderboard includes undrafted players, both innings, zero and missing rec
 test('public fixtures and ladder use existing rules; percentage infinity is explicit',()=>{const s=state();s.matches[0].status='final';s.matches[0].stats.b=empty();const v=spectatorView(s);assert.equal(v.matches[0].fixtures[0].homePoints,teamScore(s,s.matches[0],1));assert.equal(v.standings[0].id,ladder(s)[0].id);assert.equal(v.standings[0].points,2);assert.equal(v.standings[0].infinitePercentage,true);assert.equal(v.standings[0].percentage,null);assert.equal(v.matches[3].fixtures.length,0);});
 test('unauthenticated GET is read-only; no public mutation or initial database write',async()=>{let reads=0;const env={SESSION_SECRET:'test-secret-long-enough-not-for-production',ADMIN_PASSWORD:'test-administrator-password',DB:{prepare(sql){assert.match(sql,/^SELECT version,data/);return {async first(){reads++;return {version:1,data:JSON.stringify(state())}}}}}};const request=(path,method='GET')=>worker.fetch(new Request('https://test.invalid/api/'+path,{method}),env);let r=await request('spectator');assert.equal(r.status,200);assert.equal(r.headers.get('Cache-Control'),'no-store');assert.equal((await r.json()).players.length,3);assert.equal((await request('spectator','POST')).status,405);assert.equal((await request('action','POST')).status,401);assert.equal((await request('state')).status,401);assert.equal(reads,1);});
 test('spectator before competition initialisation returns empty public data without writing',async()=>{const r=await worker.fetch(new Request('https://test.invalid/api/spectator'),{DB:{prepare(sql){assert.match(sql,/^SELECT version,data/);return {async first(){return undefined}}}}});assert.equal(r.status,200);const v=await r.json();assert.equal(v.players.length,0);assert.equal(v.matches.length,4);});
+
+test('published fantasy selections use historical lineup and reconcile with team points, not current owners',()=>{
+  const s=state(),m=s.matches[0];
+  s.players.push({id:'d',name:'Player D',country:'AUS',role:'Batter'},{id:'e',name:'Player E',country:'NZ',role:'Bowler'});
+  m.lineups[1]=['a','c','d','e'];
+  m.stats.c=empty();m.stats.d=empty();m.stats.d[10]=2;
+  s.owner={a:2,b:2,c:3,d:1,e:4};
+  m.review={stats:{a:[9999]}};
+  const f=spectatorView(s).matches[0].fixtures[0];
+  assert.deepEqual(f.homeSelected.map(p=>[p.name,p.points]),[['Player A',42],['Player C',0],['Player D',10],['Player E',null]]);
+  assert.deepEqual(f.awaySelected.map(p=>[p.name,p.points]),[['Player B',48]]);
+  assert.equal(f.homeSelected.reduce((sum,p)=>sum+(p.points??0),0),f.homePoints);
+  assert.equal(f.awaySelected.reduce((sum,p)=>sum+(p.points??0),0),f.awayPoints);
+  assert.deepEqual(Object.keys(f.homeSelected[0]),['name','country','role','points']);
+  m.status='final';assert.deepEqual(spectatorView(s).matches[0].fixtures[0].homeSelected,f.homeSelected);
+});
+test('pending selections stay private both before and after the deadline until opened',()=>{
+  const s=state(),m=s.matches[1];m.lineups={1:['a'],3:['b']};m.deadline='2026-12-09T02:20:00Z';
+  for(const now of [Date.parse(m.deadline)-1,Date.parse(m.deadline)+1]){
+    const f=spectatorView(s,now).matches[1].fixtures[0];
+    assert.equal(f.homeSelected,null);assert.equal(f.awaySelected,null);
+    assert.equal(f.homePoints,null);assert.equal(f.awayPoints,null);
+  }
+  m.status='live';const f=spectatorView(s,Date.parse(m.deadline)+1).matches[1].fixtures[0];
+  assert.equal(f.homeSelected[0].name,'Player A');assert.equal(f.homeSelected[0].points,900);
+});

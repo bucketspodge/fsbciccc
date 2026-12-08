@@ -5,12 +5,22 @@ import { fixtures, ladder, score, teamScore, locked } from './engine.mjs';
 export function spectatorView(s, now = Date.now()) {
   const published = m => (m.status === 'live' || m.status === 'final') && locked(m, now);
   const teams = s.teams.map(({id, name, color}) => ({id, name, color}));
+  const playersById = new Map(s.players.map(p => [p.id, p]));
+  // Use the saved selection for this Test, not current squad ownership.
+  // Do not expose selections for pending Tests, even after their deadline.
+  const selected = (m, teamId) => !published(m) ? null : (m.lineups[teamId] || []).map(id => {
+    const p = playersById.get(id);
+    const values = Object.hasOwn(m.stats, id) ? m.stats[id] : null;
+    return {name:p?.name || 'Unknown player', country:p?.country || '', role:p?.role || '',
+      points:values ? score(values,s.weights) : null};
+  });
   const matches = s.matches.map(m => ({
     id: m.id, name: m.name, start: m.start, end: m.end, status: m.status,
     fixtures: fixtures(s, m.id).map(([a,b], i) => ({
       label: m.id === 4 ? (i === 0 ? 'Grand final' : 'Third-place playoff') : '',
       home: a, away: b, homePoints: published(m) ? teamScore(s,m,a) : null,
       awayPoints: published(m) ? teamScore(s,m,b) : null,
+      homeSelected: selected(m,a), awaySelected: selected(m,b),
     })),
   }));
   const standings = ladder(s).map(({id,w,l,d,for:pf,against,points,pct}, i) => ({

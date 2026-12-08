@@ -89,3 +89,7 @@ In Draft, select 2 min (default), 5 min or Unlimited before opening the draft. A
 ### v0.2.18: Public spectator scoreboard
 
 Share `/spectator.html` (or `#matches`, `#ladder`, `#players` tabs) without a manager login. Public views contain fantasy match scores, standings and a sortable current-series player leaderboard, not private account or planning data. Only committed stats from opened/finalised Tests are published. No database migration or provider calls are needed. See CHANGES-v0.2.18.md. All 88 automated tests pass; local browser navigation was blocked and live interface verification is outstanding.
+
+### v0.2.19: Public match and team details
+
+Click a team in the matches or ladder view to see that team's selected players and points for each opened/finalised Test. Click View matchup & selected players for a head-to-head breakdown. Pending selections are not published, even after the deadline, until the Test is opened. Existing series player leaderboard remains unchanged. No database migration or scoring changes. All 91 automated tests pass; navigation was tested with a DOM stub and live visual verification is outstanding. See CHANGES-v0.2.19.md.
