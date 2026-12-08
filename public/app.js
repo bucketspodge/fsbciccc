@@ -1,5 +1,7 @@
 import {
   labels,
+  appearanceStatus,
+  appearanceLabels,
   roles,
   countries,
   empty,
@@ -28,12 +30,12 @@ import {
   commissionerPermissions,
   draftTimer,
   draftTimerRemaining,
-} from "./engine.js?v=0.2.19";
+} from "./engine.js?v=0.2.20";
 import {
   defaultDraftFilters,
   draftPlayerRows,
-} from "./draft-filters.js?v=0.2.19";
-import { scoringWeightsView } from "./scoring-editor.js?v=0.2.19";
+} from "./draft-filters.js?v=0.2.20";
+import { scoringWeightsView } from "./scoring-editor.js?v=0.2.20";
 const $ = (id) => document.getElementById(id),
   e = (v) =>
     String(v ?? "").replace(
@@ -207,7 +209,8 @@ async function act(a) {
     s = j.state;
     actor = j.actor;
     version = j.version;
-    toast("Saved");
+    const fetched = a.type === "fetch" ? s.matches.find(m=>m.id===a.match)?.lastUpdate : null;
+    toast(fetched?.status === "failed" ? fetched.message : fetched?.status === "awaiting review" ? "Scorecard retrieved — review before publishing" : "Saved", fetched?.status === "failed");
     render();
   } catch (err) {
     toast(err.message, true);
@@ -646,26 +649,27 @@ function scoring() {
   let x = m(),
     p = player(scorePlayer) || s.players[0],
     vals = p ? x.stats[p.id] || empty() : empty();
-  return `<h1>Scoring centre</h1><p class="muted">Review imported statistics or enter them manually. Fields you change manually are protected from later API updates; other fields still update.</p><div class="row section">${matchSelect()}${chip(x.status)}</div><div class="grid wide"><div class="card"><h2>Match controls</h2><p>${x.lastUpdate ? e(x.lastUpdate.status) + " · " + e(new Date(x.lastUpdate.at).toLocaleString()) : "No API updates yet"}</p><small>${e(x.lastUpdate?.message || "")}</small><p>Lineups: ${!admin() && !locked(x) ? "Private until deadline" : Object.keys(x.lineups).length + "/4"} · ${Object.keys(x.stats).length} player records</p><div class="row">${can("tests") ? btn("Open Test", { type: "openMatch", match: x.id }, "secondary", x.status !== "pending" || (!admin() && !locked(x))) : ""}${can("scoring") ? btn("Fetch scorecard", { type: "fetch", match: x.id }, "secondary", x.status === "final" || !x.apiId) : ""}${can("tests") ? (x.status === "final" ? btn("Reopen for corrections", { type: "reopenMatch", match: x.id }, "secondary") : btn("Finalise result", { type: "finalise", match: x.id }, "", x.status !== "live")) : ""}</div></div><div class="card"><h2>Automatic updates</h2><p>${chip(x.auto ? "Enabled" : "Disabled", x.auto ? "good" : "")} ${e((x.slots || s.slots).join(" / "))}${x.slots ? " (this Test)" : ""}</p><small>Melbourne time · scheduled fetches only within Test dates. No external data in demo.</small></div></div>${
+  return `<h1>Scoring centre</h1><p class="muted">Review imported statistics or enter them manually. Fields you change manually are protected from later API updates; other fields still update.</p><div class="row section">${matchSelect()}${chip(x.status)}</div><div class="grid wide"><div class="card"><h2>Match controls</h2><p>${x.lastUpdate ? e(x.lastUpdate.status) + " · " + e(new Date(x.lastUpdate.at).toLocaleString()) : "No API updates yet"}</p><small>${e(x.lastUpdate?.message || "")}</small><p>Lineups: ${!admin() && !locked(x) ? "Private until deadline" : Object.keys(x.lineups).length + "/4"} · ${Object.keys(x.stats).length} player records</p><div class="row">${can("tests") ? btn("Open Test", { type: "openMatch", match: x.id }, "secondary", x.status !== "pending" || (!admin() && !locked(x))) : ""}${can("scoring") ? btn("Fetch scorecard", { type: "fetch", match: x.id }, "secondary", x.status === "final" || !x.apiId) : ""}${can("tests") ? (x.status === "final" ? btn("Reopen for corrections", { type: "reopenMatch", match: x.id }, "secondary") : btn("Finalise result", { type: "finalise", match: x.id }, "", x.status !== "live")) : ""}</div></div><div class="card"><h2>Automatic updates</h2><p>${chip(x.auto ? "Enabled" : "Disabled", x.auto ? "good" : "")} ${e((x.slots || s.slots).join(" / "))}${x.slots ? " (this Test)" : ""}</p><small>Melbourne time · scheduled fetches stage a review; they do not automatically publish scores.</small>${admin() && x.status !== "final" ? `<div class="row">${btn(x.auto ? "Disable scheduled fetches" : "Enable scheduled fetches", {type:"scheduleEnabled",match:x.id,enabled:!x.auto}, "secondary", !x.auto && (!x.apiId || !x.start || !x.end))}</div>` : ""}${x.lastSuccessfulFetch ? `<p><small>Last successful retrieval: ${e(new Date(x.lastSuccessfulFetch).toLocaleString())}</small></p>` : ""}</div></div>${
     x.review ? reviewView(x) : ""
   }${can("scoring") ? unresolvedView(x) + `<div class="card"><h2>Manual player statistics</h2>${
     p
       ? `<select id="score-player">${opts(
           s.players.map((p) => [p.id, p.name + " · " + p.country]),
           p.id,
-        )}</select><p>${chip(x.overrides[p.id] ? `Manual override: ${overrideFields(x.overrides[p.id]).length} of 14 fields` : "Not manually overridden")} ${x.overrides[p.id] ? btn("Remove override", { type: "clearOverride", match: x.id, player: p.id }, "secondary", x.status === "final") : ""}</p><form data-form="stats"><div class="scoregrid"><small>Statistic</small><small>1st inn.</small><small>2nd inn.</small>${labels.map((l, i) => `<span>${e(l)} <small>× ${s.weights[i]}</small></span>${inp("v" + i, vals[i], "number", 'min="0" max="2000" required')}${inp("v" + (i + 7), vals[i + 7], "number", 'min="0" max="2000" required')}`).join("")}</div><p>Fantasy points: <strong id="score-total">${score(vals, s.weights)}</strong></p><button ${x.status === "final" ? "disabled" : ""}>Save manual statistics</button></form>`
+        )}</select><p>${chip(x.overrides[p.id] ? `Manual override: ${overrideFields(x.overrides[p.id]).length} of 14 fields` : "Not manually overridden")} ${x.overrides[p.id] ? btn("Remove override", { type: "clearOverride", match: x.id, player: p.id }, "secondary", x.status === "final") : ""}</p><p>Official Test appearance: ${chip(appearanceLabels[appearanceStatus(x,p.id)])}</p>${form("appearance", `<label>Appearance confirmation<select name="appearance">${opts([["auto","Use scorecard evidence"],["unknown","Unconfirmed"],["played","Confirmed played (XI / official replacement)"],["substitute","Substitute fielder only"],["not-played","Did not play"]],x.appearanceOverrides?.[p.id] ?? "auto")}</select></label>`, "Save appearance status")}<p class="muted">Fielding points count independently of official appearances. Confirm zero-point XI members manually. Inferred appearances are provisional.</p><form data-form="stats"><div class="scoregrid"><small>Statistic</small><small>1st inn.</small><small>2nd inn.</small>${labels.map((l, i) => `<span>${e(l)} <small>× ${s.weights[i]}</small></span>${inp("v" + i, vals[i], "number", 'min="0" max="2000" required')}${inp("v" + (i + 7), vals[i + 7], "number", 'min="0" max="2000" required')}`).join("")}</div><p>Fantasy points: <strong id="score-total">${score(vals, s.weights)}</strong></p><button ${x.status === "final" ? "disabled" : ""}>Save manual statistics</button></form>`
       : "<p>Add players first.</p>"
   }</div><div class="card"><h2>Player scores</h2>${table(
-    ["Player", "Points", "Source"],
+    ["Player", "Points", "Appearance", "Source"],
     s.players
-      .filter((p) => Object.hasOwn(x.stats, p.id))
+      .filter((p) => Object.hasOwn(x.stats, p.id) || appearanceStatus(x,p.id)!=="unknown")
       .sort(
         (a, b) =>
           score(x.stats[b.id], s.weights) - score(x.stats[a.id], s.weights),
       )
       .map((p) => [
         e(p.name),
-        score(x.stats[p.id], s.weights),
+        Object.hasOwn(x.stats,p.id) ? score(x.stats[p.id], s.weights) : "—",
+        e(appearanceLabels[appearanceStatus(x,p.id)]),
         x.overrides[p.id]
           ? overrideFields(x.overrides[p.id]).length === 14
             ? "Manual"
@@ -696,19 +700,20 @@ function reviewView(x) {
     .filter((w) => !blocking.includes(w))
     .map((w) => `<p class="chip warn">${e(w)}</p>`)
     .join("")}${table(
-    ["Player", "1st inn.", "2nd inn.", "Total", "Status"],
+    ["Player", "1st inn.", "2nd inn.", "Total", "Appearance evidence", "Status"],
     Object.entries(r.stats).map(([id, v]) => [
       e(player(id)?.name),
       score(v.slice(0, 7), s.weights),
       score(v.slice(7), s.weights),
       score(v, s.weights),
+      e(appearanceLabels[r.appearances?.[id] ?? "unknown"]),
       flagged[id]
         ? "<strong>Manual entry needed</strong>"
         : x.overrides[id]
           ? "Manual fields kept"
           : "Ready",
     ]),
-  )}<div class="row">${!r.warnings.length ? btn("Publish validated import", { type: "publishReview", match: x.id }) : canAccept ? btn(`Publish clean records${n ? ` (skip ${n} flagged)` : ""}`, { type: "publishReview", match: x.id, accept: true }) : btn("Publish validated import", { type: "publishReview", match: x.id }, "", true)}${btn("Discard import", { type: "discardReview", match: x.id }, "secondary")}</div>${r.warnings.length && canAccept ? '<p class="muted">Flagged players are not changed: enter their statistics manually. Players not in the pool and substitute fielders are ignored.</p>' : ""}</div>`;
+  )}<div class="row">${!r.warnings.length ? btn("Publish validated import", { type: "publishReview", match: x.id }) : canAccept ? btn(`Publish clean records${n ? ` (skip ${n} flagged)` : ""}`, { type: "publishReview", match: x.id, accept: true }) : btn("Publish validated import", { type: "publishReview", match: x.id }, "", true)}${btn("Discard import", { type: "discardReview", match: x.id }, "secondary")}</div>${r.warnings.length && canAccept ? '<p class="muted">Flagged players are not changed: enter their statistics manually. Players not in the pool are ignored. Known substitute fielding points count, but do not confirm an appearance.</p>' : ""}</div>`;
 }
 function bulkImportView() {
   return `<div class="section" style="border-top:1px solid #dce5df;padding-top:18px"><h3>Bulk import players</h3>${s.draft.status !== "setup" ? '<p class="muted">The draft has started: new players join as undrafted players that managers can sign with a swap.</p>' : ""}<p class="muted">Paste three columns (Name, Country, Role) from Excel or Google Sheets, or upload a CSV. A fourth Provider ID column is optional. Maximum 200 players per import.</p><label>Upload CSV or TSV file<input type="file" id="player-import-file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain"></label><label>Player data<textarea id="player-import-text" rows="7" style="display:block;width:100%;box-sizing:border-box" placeholder="Name,Country,Role,Provider ID&#10;Example Player,Australia,Batter,&#10;Example Bowler,New Zealand,Bowler,"></textarea></label><div class="row"><button type="button" id="preview-players">Preview import</button></div><div id="player-import-preview" aria-live="polite"></div></div>`;
@@ -1569,6 +1574,9 @@ document.addEventListener("submit", async (ev) => {
         };
         if (!a.give.length || !a.get.length)
           throw Error("Choose at least one player from each team");
+        break;
+      case "appearance":
+        a = {type:"appearance", match:matchId, player:scorePlayer || s.players[0].id,status:get("appearance")};
         break;
       case "stats":
         a = {

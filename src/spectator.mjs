@@ -1,4 +1,4 @@
-import { fixtures, ladder, score, teamScore, locked } from './engine.mjs';
+import { fixtures, ladder, score, teamScore, locked, appearanceStatus } from './engine.mjs';
 
 // Public API is an explicit projection, never the authenticated state or a backup.
 // Only committed statistics from opened/finalised rounds are published.
@@ -30,10 +30,11 @@ export function spectatorView(s, now = Date.now()) {
   const players = s.players.map(({id,name,country,role}) => {
     const rounds = s.matches.map(m => {
       const values = published(m) && Object.hasOwn(m.stats,id) ? m.stats[id] : null;
-      return values ? {match:m.id, points:score(values,s.weights), runs:values[0]+values[7], wickets:values[1]+values[2]+values[8]+values[9]} : {match:m.id,points:null,runs:null,wickets:null};
+      const appearance = published(m) ? appearanceStatus(m,id) : "unknown";
+      return values ? {match:m.id, points:score(values,s.weights), runs:values[0]+values[7], wickets:values[1]+values[2]+values[8]+values[9], appearance} : {match:m.id,points:null,runs:null,wickets:null,appearance};
     });
     const recorded = rounds.filter(r=>r.points!==null);
-    return {name,country,role,rounds,points:recorded.length ? recorded.reduce((n,r)=>n+r.points,0):null,
+    return {name,country,role,rounds,confirmedTests:rounds.filter(r=>r.appearance==="played").length,inferredTests:rounds.filter(r=>r.appearance==="inferred").length,points:recorded.length ? recorded.reduce((n,r)=>n+r.points,0):null,
       runs:recorded.length ? recorded.reduce((n,r)=>n+r.runs,0):null,
       wickets:recorded.length ? recorded.reduce((n,r)=>n+r.wickets,0):null};
   });

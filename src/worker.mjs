@@ -14,7 +14,7 @@ import {
   searchSeries,
   loadSeriesSetup,
 } from "./provider.mjs";
-export const VERSION = "0.2.19";
+export const VERSION = "0.2.20";
 const json = (x, status = 200, extra = {}) =>
   new Response(JSON.stringify(x), {
     status,
@@ -424,7 +424,7 @@ async function pull(e, id, key = null, actor = null) {
       status: error ? "failed" : "awaiting review",
       message: error || `${Object.keys(result.stats).length} players staged`,
     };
-    if (!error) m.review = result;
+    if (!error) { m.review = result; m.lastSuccessfulFetch = m.lastUpdate.at; }
     if (key)
       m.attempts[key] = error
         ? retry

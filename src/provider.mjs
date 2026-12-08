@@ -9,7 +9,9 @@ const norm = (s) =>
 // Returns stats, all warnings (for display), `blocking` problems that make the whole
 // scorecard unsafe, and `flagged` players whose record must be entered manually.
 const isSubstitute = (o) =>
-  /^\s*sub\b|\(\s*sub\s*\)|\bsubstitute\b/i.test(String(o?.name || ""));
+  o?.substitute === true || /^\s*sub\b|\(\s*sub\s*\)|\bsubstitute\b/i.test(String(o?.name || ""));
+const playerName = o => String(o?.name || "").replace(/^\s*(?:substitute|sub)\s*\(?(.*?)\)?\s*$/i, "$1").replace(/\(\s*sub(?:stitute)?\s*\)/gi, "").trim();
+const nameKey = name => { const key = norm(name); return key === "mattrenshaw" ? "matthewrenshaw" : key; };
 export function parseScorecard(payload, players) {
   const cards = payload?.data?.scorecard;
   if (!Array.isArray(cards) || !cards.length)
@@ -18,7 +20,7 @@ export function parseScorecard(payload, players) {
     warnings = new Set(),
     blocking = new Set(),
     flagged = {},
-    seen = new Set();
+    seen = new Set(), appearances = {}, identities = new Map();
   const byId = new Map(
     players.filter((p) => p.apiId).map((p) => [String(p.apiId), p]),
   );
@@ -26,23 +28,47 @@ export function parseScorecard(payload, players) {
     if (!o) return null;
     let p = byId.get(String(o.id || ""));
     if (p) return p;
-    let matches = players.filter((p) => norm(p.name) === norm(o.name));
-    return matches.length === 1 ? matches[0] : null;
+    let matches = players.filter((p) => nameKey(p.name) === nameKey(playerName(o)));
+    if (matches.length !== 1) return null;
+    const candidate = matches[0];
+    if (candidate.apiId && o.id && String(candidate.apiId) !== String(o.id)) {
+      warnings.add(`Provider ID mismatch for ${candidate.name}; manual review needed`);
+      (flagged[candidate.id] ??= []).push("Provider ID mismatch");
+      return null;
+    }
+    return candidate;
   };
   const lookup = (o) => {
-    if (!o || isSubstitute(o)) return null; // substitute fielders never score
+    if (!o) return null;
     let p = find(o);
     if (!p && o.name) warnings.add(`Not in player pool (ignored): ${o.name}`);
+    if (p && o.id) {
+      const previous = identities.get(p.id);
+      if (previous && previous !== String(o.id)) {
+        (flagged[p.id] ??= []).push("Conflicting provider identities");
+        warnings.add(`Conflicting provider identities: ${p.name}`);
+        return null;
+      }
+      identities.set(p.id, String(o.id));
+    }
     return p;
   };
   const flag = (o, message) => {
     warnings.add(message);
     let p = find(o);
-    if (p) (flagged[p.id] ??= []).push(message);
+    if (p && !(flagged[p.id] || []).includes(message)) (flagged[p.id] ??= []).push(message);
   };
   const block = (message) => {
     warnings.add(message);
     blocking.add(message);
+  };
+  const participation = (o, kind) => {
+    const p = lookup(o);
+    if (!p) return;
+    if (kind === "inferred" && !isSubstitute(o)) {
+      appearances[p.id] = "inferred";
+      stats[p.id] ??= empty();
+    } else if (!appearances[p.id] && isSubstitute(o)) appearances[p.id] = "substitute";
   };
   const add = (o, inn, idx, n) => {
     let p = lookup(o);
@@ -68,12 +94,28 @@ export function parseScorecard(payload, players) {
     seen.add(label);
     if (!Array.isArray(c.batting) || !Array.isArray(c.catching))
       block(`Incomplete batting or fielding data: ${label}`);
-    let counted = {};
+    let counted = {}, fieldEvents = new Map(), summary = new Set();
     for (let b of c.batting || []) {
-      add(b.batsman, inn, 0, b.r ?? 0);
+      if (b.r !== undefined && !/did not bat|yet to bat|absent/i.test(b["dismissal-text"] || "")) {
+        if (Number.isSafeInteger(b.r) && b.r >= 0) participation(b.batsman, "inferred");
+        add(b.batsman, inn, 0, b.r);
+      }
       let type = String(b.dismissal || "")
         .toLowerCase()
         .trim();
+      // Dismissal records can identify a substitute even if the summary has no marker.
+      if (["catch", "caught", "stumped", "runout", "run out"].includes(type) && b.catcher) {
+        const f = /\bsub\s*\(|\(\s*sub\s*\)/i.test(b["dismissal-text"] || "") ? {...b.catcher, substitute:true} : b.catcher;
+        participation(f, "fielding");
+        const p = lookup(f);
+        if (p) {
+          const event = fieldEvents.get(p.id) || {fielder:f, catches:0, stumpings:0, runouts:0};
+          if (["catch", "caught"].includes(type)) event.catches++;
+          else if (type === "stumped") event.stumpings++;
+          else event.runouts++;
+          fieldEvents.set(p.id,event);
+        }
+      }
       if (!b.bowler?.name && !b.bowler?.id) continue;
       let id = b.bowler.id || norm(b.bowler.name);
       if (
@@ -102,12 +144,20 @@ export function parseScorecard(payload, players) {
         );
     }
     for (let b of c.bowling || []) {
+      participation(b.bowler, "inferred");
       let id = b.bowler?.id || norm(b.bowler?.name);
       if ((b.w ?? 0) !== (counted[id] || 0))
         flag(b.bowler, `Wicket count mismatch: ${b.bowler?.name || id}`);
     }
     for (let f of c.catching || []) {
-      if (isSubstitute(f.catcher)) continue;
+      participation(f.catcher, "fielding");
+      const p = lookup(f.catcher);
+      if (p) {
+        if (summary.has(p.id)) { flag(f.catcher, `Duplicate fielding summary: ${p.name}`); continue; }
+        summary.add(p.id);
+        const ev = fieldEvents.get(p.id);
+        if (ev && (ev.catches > (f.catch ?? 0) || ev.stumpings > (f.stumped ?? 0))) flag(f.catcher, `Fielding summary mismatch: ${p.name}`);
+      }
       add(f.catcher, inn, 3, f.catch ?? 0);
       add(f.catcher, inn, 4, f.stumped ?? 0);
       if ((f.runout ?? 0) > 0)
@@ -116,9 +166,17 @@ export function parseScorecard(payload, players) {
           `Run-out needs manual entry: ${f.catcher?.name || "unknown"}`,
         );
     }
+    for (const [id, ev] of fieldEvents) {
+      if (!summary.has(id)) {
+        add(ev.fielder, inn, 3, ev.catches);
+        add(ev.fielder, inn, 4, ev.stumpings);
+      }
+      if (ev.runouts) flag(ev.fielder, `Run-out needs manual entry: ${ev.fielder.name || "unknown"}`);
+    }
   }
   return {
     stats,
+    appearances,
     warnings: [...warnings],
     blocking: [...blocking],
     flagged,
@@ -144,10 +202,11 @@ export async function fetchReview(m, players, key) {
   } catch {
     throw new ProviderError("Invalid provider response");
   }
-  if (p.status && p.status !== "success")
-    throw new ProviderError(
-      "Cricket provider did not return success (check access/quota)",
-    );
+  if (p.status && p.status !== "success") {
+    if (/scorecard.*not found/i.test(String(p.reason || ""))) throw new ProviderError("Scorecard not available yet (or provider coverage unavailable)");
+    throw new ProviderError("Cricket provider did not return success (check access/quota)");
+  }
+  if (p.data?.id && String(p.data.id) !== String(m.apiId)) throw new ProviderError("Provider returned a different match ID");
   return parseScorecard(p, players);
 }
 export function localClock(date) {

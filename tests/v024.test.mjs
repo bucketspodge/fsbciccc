@@ -291,13 +291,13 @@ const pool = ["Bat A", "Bowl B", "Bat C", "Bat D", "Keeper K"].map(
   }),
 );
 
-test("scorecard: hit wicket counts, substitutes ignored, run-out fielder flagged", () => {
+test("scorecard: hit wicket counts, unmatched substitutes warned, run-out fielder flagged", () => {
   let r = parseScorecard(card(), pool);
   assert.equal(r.stats.q1[1], 1); // hit wicket = unassisted wicket
   assert.equal(r.stats.q1[2], 1); // caught = assisted wicket
   assert.deepEqual(r.blocking, []);
   assert.deepEqual(Object.keys(r.flagged), ["q4"]);
-  assert.ok(!r.warnings.some((w) => /Reserve Fielder/.test(w)));
+  assert.ok(r.warnings.some((w) => /Reserve Fielder/.test(w)));
   let broken = parseScorecard(card({ inning: "Mystery" }), pool);
   assert.equal(broken.blocking.length, 1);
 });

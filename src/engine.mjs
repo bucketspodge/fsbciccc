@@ -18,6 +18,10 @@ export const roles = {
 export const empty = () => Array(14).fill(0);
 export const score = (stats, weights) =>
   (stats || empty()).reduce((a, n, i) => a + n * weights[i % 7], 0);
+// Participation is independent of the fantasy score. A batting/bowling record
+// is provisional evidence; only a human-confirmed status is official.
+export const appearanceLabels = { unknown:"Unconfirmed", inferred:"Played (inferred)", played:"Played (confirmed)", substitute:"Substitute fielder", "not-played":"Did not play" };
+export const appearanceStatus = (m,id) => m.appearanceOverrides?.[id] ?? m.appearances?.[id] ?? "unknown";
 export const nowISO = () => new Date().toISOString();
 // Errors caused by the request (bad input, rule breach) rather than a server fault.
 export class UserError extends Error {}
@@ -86,6 +90,8 @@ export function initial() {
       lineups: {},
       stats: {},
       overrides: {},
+      appearances: {},
+      appearanceOverrides: {},
       review: null,
       lastUpdate: null,
       attempts: {},
@@ -777,6 +783,13 @@ export function validateBackup(b) {
               o.every((n) => Number.isInteger(n) && n >= 0 && n < 14))),
         `${where} manual overrides`,
       );
+    for (const key of ["appearances", "appearanceOverrides"]) {
+      if (m[key] !== undefined) {
+        bad(isObj(m[key]), `${where} ${key}`);
+        for (const [id,status] of Object.entries(m[key]))
+          bad(ids.has(id) && (key === "appearances" ? ["inferred","substitute"] : ["unknown","played","substitute","not-played"]).includes(status), `${where} ${key}`);
+      }
+    }
     if (m.pairs !== undefined)
       bad(
         Array.isArray(m.pairs) &&
@@ -1449,6 +1462,16 @@ export function apply(s, actor, a, now = Date.now()) {
       msg = `Test ${m.id} settings saved`;
       break;
     }
+    case "scheduleEnabled": {
+      needAdmin();
+      let m = match();
+      assert(m.status !== "final", "Final result locked");
+      assert(typeof a.enabled === "boolean", "Choose whether to enable scheduled fetches");
+      assert(!a.enabled || (m.start && m.end && m.apiId), "Automatic updates require dates and match ID");
+      m.auto = a.enabled;
+      msg = `Test ${m.id} scheduled fetches ${m.auto ? "enabled" : "disabled"}`;
+      break;
+    }
     case "slots": {
       needAdmin();
       assert(validSlots(a.slots), "Choose two or three unique times");
@@ -1519,6 +1542,17 @@ export function apply(s, actor, a, now = Date.now()) {
       if (!m.overrides[p.id].length) delete m.overrides[p.id];
       if (m.unresolved) delete m.unresolved[p.id];
       msg = `Manual statistics saved for ${p.name}`;
+      break;
+    }
+    case "appearance": {
+      needPermission("scoring");
+      const m = match(), p = player();
+      assert(m.status !== "final", "Final result locked");
+      assert(["auto","unknown","played","substitute","not-played"].includes(a.status), "Invalid appearance status");
+      m.appearanceOverrides ??= {};
+      if (a.status === "auto") delete m.appearanceOverrides[p.id];
+      else m.appearanceOverrides[p.id] = a.status;
+      msg = `Test ${m.id} appearance for ${p.name}: ${appearanceLabels[appearanceStatus(m,p.id)]}`;
       break;
     }
     case "confirmFlag": {
@@ -1744,6 +1778,14 @@ export function apply(s, actor, a, now = Date.now()) {
         );
         applied++;
       }
+      if (r.appearances) {
+        m.appearances ??= {};
+        for (const [id,status] of Object.entries(r.appearances))
+          if (!flagged[id] && s.players.some(p=>p.id===id) && ["inferred","substitute"].includes(status)) {
+            // Never downgrade batting/bowling evidence on a later partial card.
+            if (m.appearances[id] !== "inferred" || status === "inferred") m.appearances[id] = status;
+          }
+      }
       let skipped = Object.keys(flagged).length;
       m.lastUpdate = {
         at: new Date(now).toISOString(),
@@ -1835,6 +1877,8 @@ export function visible(s, actor, now = Date.now()) {
       delete m.apiId;
       delete m.overrides;
       delete m.unresolved;
+      m.appearances = Object.fromEntries(s.players.map(p=>[p.id,appearanceStatus(m,p.id)]).filter(([,status])=>status!=="unknown"));
+      delete m.appearanceOverrides;
     }
   }
   return v;
