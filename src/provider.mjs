@@ -1,17 +1,12 @@
-import { empty, countryCode, UserError } from "./engine.mjs";
+import { empty, countryCode, UserError, playerNameKey, identityKeys } from "./engine.mjs";
 // Problems with the cricket data service (shown to the administrator as 502).
 export class ProviderError extends UserError {}
-const norm = (s) =>
-  String(s || "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]/g, "");
 // Conservative adapter: stage a snapshot, do not publish uncertain fielding classifications.
 // Returns stats, all warnings (for display), `blocking` problems that make the whole
 // scorecard unsafe, and `flagged` players whose record must be entered manually.
 const isSubstitute = (o) =>
   o?.substitute === true || /^\s*sub\b|\(\s*sub\s*\)|\bsubstitute\b/i.test(String(o?.name || ""));
 const playerName = o => String(o?.name || "").replace(/^\s*(?:substitute|sub)\s*\(?(.*?)\)?\s*$/i, "$1").replace(/\(\s*sub(?:stitute)?\s*\)/gi, "").trim();
-const nameKey = name => { const key = norm(name); return key === "mattrenshaw" ? "matthewrenshaw" : key; };
 export function parseScorecard(payload, players) {
   const cards = payload?.data?.scorecard;
   if (!Array.isArray(cards) || !cards.length)
@@ -21,14 +16,31 @@ export function parseScorecard(payload, players) {
     blocking = new Set(),
     flagged = {},
     seen = new Set(), appearances = {}, identities = new Map(), runouts = {};
-  const byId = new Map(
-    players.filter((p) => p.apiId).map((p) => [String(p.apiId), p]),
-  );
+  const byId = new Map();
+  for (const p of players) if (p.apiId) {
+    const id = String(p.apiId).trim();
+    byId.set(id, [...(byId.get(id) || []), p]);
+  }
   const find = (o) => {
     if (!o) return null;
-    let p = byId.get(String(o.id || ""));
-    if (p) return p;
-    let matches = players.filter((p) => nameKey(p.name) === nameKey(playerName(o)));
+    const providerId = String(o.id || "").trim();
+    const ids = byId.get(providerId) || [];
+    if (ids.length > 1) {
+      warnings.add(`Ambiguous provider ID: ${o.name || providerId}`);
+      for (const p of ids) (flagged[p.id] ??= []).push("Duplicate configured provider ID");
+      return null;
+    }
+    const key = playerNameKey(playerName(o));
+    const matches = key ? players.filter(p => identityKeys(p).has(key)) : [];
+    if (ids.length === 1) {
+      const p = ids[0];
+      if (matches.length && !matches.some(x => x.id === p.id)) {
+        warnings.add(`Provider ID/name conflict: ${o.name}`);
+        for (const candidate of [p, ...matches]) (flagged[candidate.id] ??= []).push("Provider ID/name conflict");
+        return null;
+      }
+      return p;
+    }
     if (matches.length !== 1) return null;
     const candidate = matches[0];
     if (candidate.apiId && o.id && String(candidate.apiId) !== String(o.id)) {
@@ -117,7 +129,7 @@ export function parseScorecard(payload, players) {
         }
       }
       if (!b.bowler?.name && !b.bowler?.id) continue;
-      let id = b.bowler.id || norm(b.bowler.name);
+      let id = b.bowler.id || playerNameKey(playerName(b.bowler));
       if (
         [
           "bowled",
@@ -145,7 +157,7 @@ export function parseScorecard(payload, players) {
     }
     for (let b of c.bowling || []) {
       participation(b.bowler, "inferred");
-      let id = b.bowler?.id || norm(b.bowler?.name);
+      let id = b.bowler?.id || playerNameKey(playerName(b.bowler));
       if ((b.w ?? 0) !== (counted[id] || 0))
         flag(b.bowler, `Wicket count mismatch: ${b.bowler?.name || id}`);
     }

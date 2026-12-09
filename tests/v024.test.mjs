@@ -174,7 +174,7 @@ test("late lineups: managers locked out, administrator can enter until the Test 
     deadline,
   });
   for (let t = 1; t <= 3; t++)
-    act(s, { type: "lineup", team: t, match: 1, ids: four(s, t) }, manager(t));
+    act(s, { type: "lineup", team: t, match: 1, ids: four(s, t) }, manager(t), Date.parse(deadline) - 60000);
   assert.throws(
     () =>
       act(

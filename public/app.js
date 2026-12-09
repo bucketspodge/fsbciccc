@@ -32,12 +32,12 @@ import {
   commissionerPermissions,
   draftTimer,
   draftTimerRemaining,
-} from "./engine.js?v=0.2.21";
+} from "./engine.js?v=0.2.22";
 import {
   defaultDraftFilters,
   draftPlayerRows,
-} from "./draft-filters.js?v=0.2.21";
-import { scoringWeightsView } from "./scoring-editor.js?v=0.2.21";
+} from "./draft-filters.js?v=0.2.22";
+import { scoringWeightsView } from "./scoring-editor.js?v=0.2.22";
 const $ = (id) => document.getElementById(id),
   e = (v) =>
     String(v ?? "").replace(
@@ -330,21 +330,20 @@ function ownTeamNameView() {
 function passwordView() {
   return ownTeamNameView() + `<div class="card"><h1>Change password</h1>${form("password", field("Current password", inp("current", "", "password", 'required autocomplete="current-password"')) + field("New password (16+ characters)", inp("password", "", "password", 'required minlength="16" maxlength="256" autocomplete="new-password"')) + field("Confirm new password", inp("confirm", "", "password", 'required minlength="16" maxlength="256" autocomplete="new-password"')), "Change password")}</div>`;
 }
+const fixtureColor = id => /^#[0-9a-f]{6}$/i.test(team(id)?.color || '') ? team(id).color : '#6c8377';
+const fixtureStatus = status => ({pending:'Upcoming',live:'In progress',final:'Final'}[status] || status);
 function matchCard(x) {
-  let f = fixtures(s, x.id);
-  return `<div class="card"><div class="row between"><h3>${e(x.name)}</h3>${chip(x.status, x.status === "final" ? "good" : "")}</div><small>${e(x.start || "Dates to be confirmed")}${x.end ? " – " + e(x.end) : ""}</small>${f.length ? f.map(([a, b]) => `<div class="fixture"><div>${name(a)}<strong>${x.status === "pending" ? "—" : teamScore(s, x, a)}</strong></div><span>v</span><div>${name(b)}<strong>${x.status === "pending" ? "—" : teamScore(s, x, b)}</strong></div></div>`).join("") : '<p class="muted">Finals opponents determined after three rounds.</p>'}</div>`;
+  const f = fixtures(s, x.id);
+  const tile = id => `<div class="fixture-team" style="--team-color:${fixtureColor(id)}"><span class="fixture-team-name">${e(team(id)?.name || 'TBC')}</span><strong>${x.status === 'pending' ? '—' : teamScore(s, x, id)}</strong></div>`;
+  return `<article class="card fixture-round"><h3 class="fixture-round-title">${e(x.name)}</h3><div class="fixture-round-status">${chip(fixtureStatus(x.status), x.status === 'final' ? 'good' : x.status === 'live' ? 'live-status' : '')}</div><small class="fixture-round-date">${e(x.start || 'Dates to be confirmed')}${x.end ? ' – ' + e(x.end) : ''}</small>${f.length ? f.map(([a,b],i) => `${x.id===4 ? `<h3 class="fixture-label fixture-label-${i}">${i===0?'Grand final':'Third-place playoff'}</h3>` : ''}<div class="fixture fixture-match-${i}">${tile(a)}<span>v</span>${tile(b)}</div><p class="fixture-link fixture-link-${i}"><a class="public-detail-link" href="/spectator.html#match-${x.id}-${a}">View matchup</a></p>`).join('') : '<p class="muted fixture-empty">Finals opponents determined after three rounds.</p>'}</article>`;
 }
 function overview() {
-  let done = s.matches.filter((x) => x.status === "final").length;
-  return `<div class="hero"><small>FANTASY TEST SERIES</small><h1>${e(s.title)}</h1><p>Four Tests. Four fantasy teams. One champion.</p><div class="row">${chip("Draft: " + s.draft.status)} ${chip(done + "/4 Tests finalised")}</div></div><div class="grid"><div class="card"><small>Draft picks</small><div class="kpi">${s.draft.picks.length}/${s.squadSize * 4}</div><div class="bar"><i style="width:${(100 * s.draft.picks.length) / (s.squadSize * 4)}%"></i></div></div><div class="card"><small>Player pool</small><div class="kpi">${s.players.length}</div></div><div class="card"><small>Active players / team</small><div class="kpi">4</div></div><div class="card"><small>Scheduled fetches / day</small><div class="kpi">${s.slots.length}</div><small>${s.slots.join(" · ")} Melbourne time</small></div></div><h2 class="section">Fixtures & scores</h2><div class="grid wide">${s.matches.map(matchCard).join("")}</div><h2 class="section">Ladder</h2>${ladderView()}<h2 class="section">Recent activity</h2><div class="card">${
-    s.activity
-      .slice(0, 6)
-      .map(
-        (x) =>
-          `<div class="player"><span>${e(x.message)}${x.actor ? " · " + e(x.actor) : ""}</span><small>${e(new Date(x.at).toLocaleString())}</small></div>`,
-      )
-      .join("") || '<p class="muted">No activity yet.</p>'
-  }</div>`;
+  const done = s.matches.filter(x => x.status === 'final').length;
+  const live = s.matches.find(x => x.status === 'live');
+  const current = live || s.matches.find(x => x.status === 'pending');
+  const schedule = current ? (current.slots || s.slots) : s.slots;
+  const draftCount = s.draft.picks.length, draftTotal = s.squadSize * 4;
+  return `<div class="overview-dashboard"><div class="hero overview-hero"><div><small>FANTASY TEST SERIES</small><h1>${e(s.title)}</h1><p>Four Tests. Four fantasy teams. One champion.</p></div><div class="overview-hero-meta">${chip('Draft: ' + s.draft.status)} ${chip(done + '/4 Tests finalised')}${current ? chip((live?'Live: ':'Next: ')+current.name) : ''}</div></div><div class="overview-metrics"><div class="card"><small>Draft picks</small><div class="kpi">${draftCount}<span class="overview-kpi-denom">/${draftTotal}</span></div><div class="bar"><i style="width:${Math.min(100,100*draftCount/Math.max(1,draftTotal))}%"></i></div></div><div class="card"><small>Player pool</small><div class="kpi">${s.players.length}</div><small>Series players</small></div><div class="card"><small>Active players / team</small><div class="kpi">4</div><small>Per Test</small></div><div class="card"><small>Scheduled fetches / day</small><div class="kpi">${current?.auto ? schedule.length : 0}</div><small>${current?.auto ? e(schedule.join(' · '))+' Melbourne time' : 'Automatic fetching off'}</small></div></div><div class="overview-heading"><h2>Fixtures &amp; scores</h2><a class="public-detail-link" href="/spectator.html#matches">Public scoreboard</a></div><div class="fixture-board">${s.matches.map(matchCard).join('')}</div><h2 class="section">Ladder</h2>${ladderView()}<h2 class="section">Recent activity</h2><div class="card overview-activity">${s.activity.slice(0,6).map(x => `<div class="player"><span>${e(x.message)}${x.actor ? ' · '+e(x.actor) : ''}</span><small>${e(new Date(x.at).toLocaleString())}</small></div>`).join('') || '<p class="muted">No activity yet.</p>'}</div></div>`;
 }
 function draftFilterControls() {
   const options = (key, list) =>
@@ -691,6 +690,13 @@ function unresolvedView(x) {
     )
     .join("")}</div>`;
 }
+function unmatchedNamesView(x) {
+  if (!can("players") || !can("scoring")) return "";
+  const prefix = "Not in player pool (ignored): ";
+  const names = [...new Set((x.review?.warnings || []).filter(w => w.startsWith(prefix)).map(w => w.slice(prefix.length)))];
+  if (!names.length) return "";
+  return `<details class="section"><summary>Resolve unmatched provider names</summary><p class="muted">Only map confirmed identities. Saving discards pending reviews, not published points. Fetch again when quota permits. You can also edit multiple players under player management before fetching.</p>${names.map(alias => form("mapProviderName", `<input type="hidden" name="alias" value="${e(alias)}"><label>${e(alias)}<select name="player" required><option value="">Choose existing player</option>${opts(s.players.map(p=>[p.id,p.name+" ("+p.country+")"]), "")}</select></label>`, "Save mapping")).join("")}</details>`;
+}
 function reviewView(x) {
   let r = x.review,
     blocking = r.blocking || [],
@@ -733,7 +739,7 @@ function reviewView(x) {
       score(v, s.weights),
       e(appearanceLabels[r.appearances?.[id] ?? "unknown"]),
     ]),
-  )}<div class="row">${publishBtn}${lowerBtn}${btn("Discard import", { type: "discardReview", match: x.id }, "secondary")}</div><p class="muted">Points shown are from the provider and exclude run-outs, which are always entered manually. Run-out fielders' other statistics are updated; classify each new run-out as direct or assisted under Manual player statistics. Withheld players keep their current figures until corrected or confirmed. Figures lower than already published are held unless you accept them. Players not in the pool are ignored. Known substitute fielding points count but do not confirm an appearance.</p></div>`;
+  )}${unmatchedNamesView(x)}<div class="row">${publishBtn}${lowerBtn}${btn("Discard import", { type: "discardReview", match: x.id }, "secondary")}</div><p class="muted">Points shown are from the provider and exclude run-outs, which are always entered manually. Run-out fielders' other statistics are updated; classify each new run-out as direct or assisted under Manual player statistics. Withheld players keep their current figures until corrected or confirmed. Figures lower than already published are held unless you accept them. Players not in the pool are ignored. Known substitute fielding points count but do not confirm an appearance.</p></div>`;
 }
 function bulkImportView() {
   return `<div class="section" style="border-top:1px solid #dce5df;padding-top:18px"><h3>Bulk import players</h3>${s.draft.status !== "setup" ? '<p class="muted">The draft has started: new players join as undrafted players that managers can sign with a swap.</p>' : ""}<p class="muted">Paste three columns (Name, Country, Role) from Excel or Google Sheets, or upload a CSV. A fourth Provider ID column is optional. Maximum 200 players per import.</p><label>Upload CSV or TSV file<input type="file" id="player-import-file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain"></label><label>Player data<textarea id="player-import-text" rows="7" style="display:block;width:100%;box-sizing:border-box" placeholder="Name,Country,Role,Provider ID&#10;Example Player,Australia,Batter,&#10;Example Bowler,New Zealand,Bowler,"></textarea></label><div class="row"><button type="button" id="preview-players">Preview import</button></div><div id="player-import-preview" aria-live="polite"></div></div>`;
@@ -957,6 +963,10 @@ function lastTestAdminView() {
   const records = Object.values(s.lastTestXI || {});
   return `<div class="card"><h2>Latest Test appearances</h2><p class="muted">Import the actual XI for each country's latest completed Test. This updates the draft badges only, not player records, ownership or scores. Players outside that XI are marked Did not play. Countries with no record are Unknown. Review the scorecard before saving.</p>${records.map((r) => `<p><strong>${e(countries[r.country])}</strong> · ${e(r.date)} · ${e(r.match)} · <a href="${e(r.source)}" target="_blank" rel="noopener noreferrer">Scorecard source</a></p>`).join("")}${form("lastTestXI", `<label>XI data file<input id="last-test-file" type="file" accept=".json,application/json"></label><label>XI records (JSON)<textarea name="records" id="last-test-json" rows="7" placeholder='[{"country":"AUS","date":"2026-10-27","match":"vs South Africa, Cape Town","source":"https://...","xi":["...11 actual names..."]}]' required></textarea></label>`, "Save latest Test XIs")}</div>`;
 }
+function editPlayerView(p) {
+  const setup = s.draft.status === "setup";
+  return `<details><summary>Edit player</summary>${form("editPlayer", `<input type="hidden" name="player" value="${e(p.id)}"><div class="formgrid">${field("Display name", inp("name",p.name,"text",'required maxlength="100"'))}${setup ? field("Country", `<select name="country">${opts(Object.entries(countries),p.country)}</select>`) + field("Speciality", `<select name="role">${opts(Object.keys(roles).map(r=>[r,r]),p.role)}</select>`) : '<p class="muted">Country and speciality are locked after drafting.</p>'}${field("Provider player ID",inp("apiId",p.apiId || "","text",'maxlength="100"'))}${field("Alternative provider names (one per line)", `<textarea name="aliases" rows="3">${e((p.aliases || []).join("\n"))}</textarea>`)}</div><p class="muted">Keeps ownership, selections and published scores. Saving discards pending reviews; fetch again when quota permits.</p>`,"Save player details")}</details>`;
+}
 function playerAdminView() {
   return `<div class="card"><h2>Player pool (${s.players.length})</h2>${form(
     "player",
@@ -974,12 +984,12 @@ function playerAdminView() {
       e(p.name),
       e(p.country),
       e(p.role),
-      admin() ? btn(
+      editPlayerView(p) + (admin() ? btn(
         "Remove",
         { type: "removePlayer", player: p.id },
         "secondary",
         s.draft.status !== "setup",
-      ) : "",
+      ) : ""),
     ]),
   )}</div></div>`;
 }
@@ -1531,6 +1541,17 @@ document.addEventListener("submit", async (ev) => {
           mode: get("mode"),
           order: readDraftOrder(f),
         };
+        break;
+      case "editPlayer":
+        if (!can("players")) throw Error("Player management permission required");
+        if (!confirm("Save player details and discard any pending scorecard reviews? Published scores will be kept.")) return;
+        a = {type:"editPlayer",player:get("player"),name:get("name"),apiId:get("apiId"),aliases:String(get("aliases") || "").split(/\r?\n/).map(n=>n.trim()).filter(Boolean), ...(get("country") ? {country:get("country"),role:get("role")} : {})};
+        break;
+      case "mapProviderName":
+        if (!can("players") || !can("scoring")) throw Error("Player and scoring management permissions required");
+        if (!get("player")) throw Error("Select an existing player");
+        if (!confirm("Save mapping and discard pending scorecard reviews? Published scores will be kept.")) return;
+        a = {type:"mapProviderName",match:matchId,player:get("player"),alias:get("alias")};
         break;
       case "player":
         a = {

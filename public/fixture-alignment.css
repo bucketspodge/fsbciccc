@@ -1,90 +1,41 @@
-/* Public fixtures only: consistent status, dates, matchup and score rows. */
-#results > .grid.wide:has(> .card > .fixture) {
-  row-gap: 0;
+/* Shared overview and spectator fixture layout. Keep team names readable and rows aligned. */
+.fixture-board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;align-items:stretch}
+.fixture-board>.fixture-round{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:7px;margin:0;padding:16px;min-width:0}
+.fixture-round-title{margin:0;overflow-wrap:anywhere;line-height:1.35}
+.fixture-round-status{align-self:start}
+.fixture-round-date{display:block;overflow-wrap:anywhere}
+.live-status{background:#e0f1e8;color:#145c39}
+.fixture-round .fixture{grid-template-columns:minmax(0,1fr) 14px minmax(0,1fr);gap:6px;align-items:stretch;margin:0}
+.fixture-round .fixture>span{align-self:center;color:var(--muted);font-size:12px}
+.fixture-round .fixture>.fixture-team{display:flex;flex-direction:column;justify-content:space-between;gap:6px;min-height:92px;padding:10px 6px 8px;border-top:4px solid var(--team-color,#6c8377);background:#f4f7f5;background:color-mix(in srgb,var(--team-color,#6c8377) 10%,white);border-radius:8px;min-width:0}
+.fixture-team-name,.fixture-team>a{display:flex;align-items:center;justify-content:center;flex:1;min-width:0;font-size:13px;font-weight:700;line-height:1.35;overflow-wrap:anywhere;color:#182b26}
+.fixture-team strong{line-height:1.2;font-variant-numeric:tabular-nums;color:#182b26}
+.fixture-label{margin:3px 0 0;font-size:13px;color:var(--muted)}
+.fixture-link{margin:2px 0 6px;text-align:center;font-size:12px;line-height:1.5}
+.fixture-empty{margin:8px 0 0}
+.public-team-dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--team-color,#6c8377);margin-right:7px;vertical-align:1px;flex-shrink:0}
+.public-team-link{color:#203e32}
+.public-team-card{border-top:4px solid var(--team-color,#6c8377)}
+.public-team-heading{overflow-wrap:anywhere}
+.overview-hero{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:24px}
+.overview-hero h1{margin:8px 0}.overview-hero p{margin:0;color:#d7ece0}
+.overview-hero-meta{display:flex;gap:6px;flex-wrap:wrap;max-width:100%;align-items:center}
+.overview-hero-meta .chip{background:#ffffff22;color:white;overflow-wrap:anywhere}
+.overview-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.overview-metrics>.card{margin:0;display:grid;align-content:start;gap:5px;min-width:0}
+.overview-metrics .kpi{font-variant-numeric:tabular-nums;line-height:1.25}
+.overview-kpi-denom{font-size:17px;color:var(--muted);letter-spacing:0;font-weight:500}
+.overview-heading{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;margin:24px 0 12px}
+.overview-heading h2{margin:0}.overview-heading a{font-size:13px}
+.overview-activity .player{align-items:flex-start}.overview-activity .player span{min-width:0;overflow-wrap:anywhere}.overview-activity .player small{flex-shrink:0}
+/* Share logical rows across all cards on the same visual row. Optional finals labels have reserved tracks. */
+@supports(grid-template-rows:subgrid){
+ .fixture-board{row-gap:0}
+ .fixture-board>.fixture-round{grid-row:span 9;grid-template-rows:subgrid;align-content:normal;row-gap:7px}
+ .fixture-round-title{grid-row:1}.fixture-round-status{grid-row:2}.fixture-round-date{grid-row:3}
+ .fixture-label-0{grid-row:4}.fixture-match-0{grid-row:5}.fixture-link-0{grid-row:6}
+ .fixture-label-1{grid-row:7}.fixture-match-1{grid-row:8}.fixture-link-1{grid-row:9}
+ .fixture-empty{grid-row:4/7;align-self:start}
 }
-#results > .grid.wide:has(> .card > .fixture) > .card {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
-  gap: 0;
-}
-#results > .grid.wide:has(> .card > .fixture) > .card > .row.between {
-  display: grid;
-  gap: 8px;
-  justify-items: start;
-}
-#results > .grid.wide:has(> .card > .fixture) > .card > .row.between h3 {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-#results > .grid.wide:has(> .card > .fixture) > .card > small {
-  display: block;
-  margin-top: 5px;
-  overflow-wrap: anywhere;
-}
-#results > .grid.wide:has(> .card > .fixture) > .card > .fixture {
-  grid-template-columns: minmax(0, 1fr) 18px minmax(0, 1fr);
-  gap: 7px;
-  align-items: stretch;
-  margin-top: 10px;
-}
-#results > .grid.wide:has(> .card > .fixture) > .card > .fixture > div {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-height: 90px;
-  padding: 10px 6px;
-}
-#results > .grid.wide:has(> .card > .fixture) > .card > .fixture > div > a {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex: 1;
-  min-width: 0;
-  line-height: 1.35;
-}
-#results > .grid.wide:has(> .card > .fixture) > .card > .fixture > div > strong {
-  line-height: 1.2;
-  font-variant-numeric: tabular-nums;
-}
-#results > .grid.wide:has(> .card > .fixture) > .card > .fixture > span {
-  align-self: center;
-}
-#results > .grid.wide:has(> .card > .fixture) > .card > .public-match-link {
-  margin: 10px 0 8px;
-}
-#results > .grid.wide:has(> .card > .fixture) > .card > h3.section {
-  margin: 10px 0 0;
-}
-/* Align the same logical rows across cards, even when names wrap differently.
-   Optional finals headings get their own tracks and don't shift other cards. */
-@supports (grid-template-rows: subgrid) {
-  #results > .grid.wide:has(> .card > .fixture) > .card {
-    grid-row: span 9;
-    grid-template-rows: subgrid;
-  }
-  #results > .grid.wide:has(> .card > .fixture) > .card > .row.between { display: contents; }
-  #results > .grid.wide:has(> .card > .fixture) > .card > .row.between > h3 { grid-row: 1; align-self: start; }
-  #results > .grid.wide:has(> .card > .fixture) > .card > .row.between > .chip { grid-row: 2; justify-self: start; align-self: start; margin-top: 8px; }
-  #results > .grid.wide:has(> .card > .fixture) > .card > small { grid-row: 3; }
-  #results > .grid.wide:has(> .card > .fixture) > .card > h3.section { grid-row: 4; }
-  #results > .grid.wide:has(> .card > .fixture) > .card > h3.section ~ h3.section { grid-row: 7; }
-  #results > .grid.wide:has(> .card > .fixture) > .card > .fixture { grid-row: 5; }
-  #results > .grid.wide:has(> .card > .fixture) > .card > .fixture ~ .fixture { grid-row: 8; }
-  #results > .grid.wide:has(> .card > .fixture) > .card > .public-match-link { grid-row: 6; }
-  #results > .grid.wide:has(> .card > .fixture) > .card > .public-match-link ~ .public-match-link { grid-row: 9; }
-  #results > .grid.wide:has(> .card > .fixture) > .card > p.muted { grid-row: 4 / 7; align-self: start; }
-}
-@media (max-width: 600px) {
-  #results > .grid.wide:has(> .card > .fixture) { row-gap: 12px; }
-  /* On single-column phones, there is no neighbouring card to align with. */
-  #results > .grid.wide:has(> .card > .fixture) > .card { grid-row: auto; grid-template-rows: none; }
-  #results > .grid.wide:has(> .card > .fixture) > .card > .row.between { display: grid; }
-  #results > .grid.wide:has(> .card > .fixture) > .card > :is(small,h3.section,.fixture,.public-match-link,p.muted) { grid-row: auto !important; }
-  #results > .grid.wide:has(> .card > .fixture) > .card > .row.between > :is(h3,.chip) { grid-row: auto; margin-top: 0; }
-}
-/* Use a balanced two-by-two layout on tablet widths, with space between rows. */
-@media (min-width: 601px) and (max-width: 978px) {
-  #results > .grid.wide:has(> .card > .fixture) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  #results > .grid.wide:has(> .card > .fixture) > .card { margin-bottom: 12px; }
-}
+@media(max-width:1000px){.fixture-board,.overview-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.fixture-board>.fixture-round{margin-bottom:14px}}
+@media(max-width:600px){.fixture-board{grid-template-columns:minmax(0,1fr);row-gap:12px}.fixture-board>.fixture-round{grid-row:auto;grid-template-rows:none;margin:0;padding:14px}.fixture-round>*{grid-row:auto!important}.overview-hero{padding:20px}.overview-metrics{gap:10px}.overview-metrics>.card{padding:12px}.overview-activity .player{flex-wrap:wrap;gap:3px}.fixture-round .fixture>.fixture-team{min-height:74px}.fixture-round .fixture{gap:8px}.fixture-team-name,.fixture-team>a{font-size:14px}}

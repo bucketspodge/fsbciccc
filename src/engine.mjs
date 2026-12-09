@@ -40,7 +40,7 @@ export const commissionerPermissions = {
   draft: "Open, pause and undo draft picks; manage soft timer",
   tests: "Open and finalise Tests; reopen results",
   scoring: "Fetch, review and correct player statistics",
-  players: "Add players and import latest Test XIs and career statistics",
+  players: "Add and edit players; import latest Test XIs and career statistics",
   deadlines: "Adjust future selection deadlines",
   backup: "Download backup when no private selections or trades exist",
 };
@@ -671,6 +671,7 @@ export function validateBackup(b) {
           (typeof p.apiId === "string" && p.apiId.length <= 100)),
       `player ${p?.name || p?.id || "?"}`,
     );
+    if (p.aliases !== undefined) validateAliases(p.aliases);
     if (p.career !== undefined) validateCareerRecord(p.career);
     ids.add(p.id);
   }
@@ -967,17 +968,26 @@ function returnLoans(s, which, now) {
   return n;
 }
 // A country's latest completed Test XI, not the player's own last appearance.
-const xiKey = (name) =>
-  name
-    .normalize("NFKD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]/g, "")
-    .replace(/^matthew(?=renshaw$)/, "matt");
+export const playerNameKey = (name) => {
+  const key = String(name || "").normalize("NFKD").replace(/\p{M}/gu, "")
+    .toLowerCase().replace(/[^a-z0-9]/g, "");
+  const aliases = { stevensmith: "stevesmith", stevenpeterdevereuxsmith: "stevesmith",
+    williamorourke: "willorourke", mattrenshaw: "matthewrenshaw" };
+  return Object.hasOwn(aliases, key) ? aliases[key] : key;
+};
+export const identityKeys = p => new Set([p.name, ...(Array.isArray(p.aliases) ? p.aliases : [])].map(playerNameKey));
+function validateAliases(aliases) {
+  assert(Array.isArray(aliases) && aliases.length <= 20, "Enter at most 20 alternative names");
+  return aliases.map(n => {
+    const alias = text(n);
+    assert(playerNameKey(alias), "Invalid alternative name");
+    return alias;
+  });
+}
 export function lastTestStatus(s, p) {
   const x = s.lastTestXI?.[p.country];
   if (!x) return "unknown";
-  return x.xi.some((n) => xiKey(n) === xiKey(p.name)) ? "played" : "not-played";
+  return x.xi.some((n) => identityKeys(p).has(playerNameKey(n))) ? "played" : "not-played";
 }
 export function validateLastTestXI(rows, now = Date.now()) {
   assert(
@@ -1007,7 +1017,7 @@ export function validateLastTestXI(rows, now = Date.now()) {
     );
     const xi = r.xi.map((n) => text(n));
     assert(
-      xi.every((n) => xiKey(n)) && new Set(xi.map(xiKey)).size === 11,
+      xi.every((n) => playerNameKey(n)) && new Set(xi.map(playerNameKey)).size === 11,
       "Duplicate or invalid XI player",
     );
     const source = text(r.source, 500);
@@ -1051,7 +1061,7 @@ export function validateCareerImport(s, bundle, now = Date.now()) {
   const seen = new Set();
   return bundle.players.map(r => {
     assert(r && Object.hasOwn(countries, r.country), "Invalid player country");
-    const name = text(r.name), matches = s.players.filter(p => p.country === r.country && xiKey(p.name) === xiKey(name));
+    const name = text(r.name), matches = s.players.filter(p => p.country === r.country && identityKeys(p).has(playerNameKey(name)));
     assert(matches.length === 1, `Unknown or ambiguous player: ${name} (${r.country})`);
     const p = matches[0];
     assert(!seen.has(p.id), `Duplicate statistics: ${name}`); seen.add(p.id);
@@ -1281,6 +1291,48 @@ export function apply(s, actor, a, now = Date.now()) {
         s.teams.forEach((t, i) => t.name = names[i]);
       }
       msg = "Competition settings updated";
+      break;
+    }
+    case "mapProviderName":
+    case "editPlayer": {
+      needPermission("players");
+      const p = player();
+      let mappedMatch = null;
+      if (a.type === "mapProviderName") {
+        needPermission("scoring");
+        mappedMatch = match();
+        const alias = text(a.alias);
+        assert(mappedMatch.status !== "final" && mappedMatch.review?.warnings?.includes(`Not in player pool (ignored): ${alias}`), "Provider warning is no longer current; fetch again");
+        a = { ...a, name: p.name, country: p.country, role: p.role, apiId: p.apiId ?? "", aliases: [...(p.aliases || []), alias] };
+      }
+      const name = text(a.name);
+      const country = a.country ?? p.country, role = a.role ?? p.role;
+      assert(playerNameKey(name), "Invalid player name");
+      assert(Object.hasOwn(countries, country) && Object.hasOwn(roles, role), "Invalid country or role");
+      assert(s.draft.status === "setup" || (country === p.country && role === p.role),
+        "Country and speciality are locked after the draft opens");
+      const apiId = a.apiId ?? p.apiId ?? "";
+      assert(typeof apiId === "string" && apiId.trim().length <= 100, "Invalid provider ID");
+      const aliases = validateAliases(a.aliases ?? p.aliases ?? []);
+      if (playerNameKey(name) !== playerNameKey(p.name) && !aliases.some(n => playerNameKey(n) === playerNameKey(p.name))) aliases.push(p.name);
+      // Deduplicate equivalent spellings without losing a useful old display name.
+      const unique = [...new Map(aliases.filter(n => playerNameKey(n) !== playerNameKey(name)).map(n => [playerNameKey(n),n])).values()];
+      validateAliases(unique);
+      const keys = identityKeys({name, aliases: unique});
+      assert(!s.players.some(other => other.id !== p.id && [...identityKeys(other)].some(k => keys.has(k))),
+        "Name or alternative name already belongs to another player");
+      assert(!apiId.trim() || !s.players.some(other => other.id !== p.id && String(other.apiId || "").trim() === apiId.trim()),
+        "Provider ID already belongs to another player");
+      const old = p.name;
+      Object.assign(p, { name, country, role, apiId: apiId.trim(), aliases: unique });
+      // A staged scorecard is already resolved to player IDs, so it cannot be remapped in place.
+      for (const m of s.matches) {
+        if (m.review) {
+          m.review = null;
+          m.lastUpdate = {at:new Date(now).toISOString(), status:"identity changed", message:"Pending review discarded; fetch again. Published scores kept."};
+        }
+      }
+      msg = `Edited player identity: ${old} → ${name}; refetch scorecard to use updated mapping`;
       break;
     }
     case "addPlayer": {

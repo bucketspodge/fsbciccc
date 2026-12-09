@@ -14,7 +14,7 @@ import {
   searchSeries,
   loadSeriesSetup,
 } from "./provider.mjs";
-export const VERSION = "0.2.21";
+export const VERSION = "0.2.22";
 const json = (x, status = 200, extra = {}) =>
   new Response(JSON.stringify(x), {
     status,
@@ -419,6 +419,11 @@ async function pull(e, id, key = null, actor = null) {
   await mutate(e, (s) => {
     let m = s.matches.find((m) => m.id === id);
     if (!m || m.status === "final" || m.apiId !== apiId) return false;
+    if (JSON.stringify(s.players) !== JSON.stringify(players)) {
+      m.lastUpdate = {at:new Date().toISOString(), status:"identity changed", message:"Player details changed during fetch. Fetch again; published scores kept."};
+      if (key) m.attempts[key] = "staged";
+      return;
+    }
     m.lastUpdate = {
       at: new Date().toISOString(),
       status: error ? "failed" : "awaiting review",
