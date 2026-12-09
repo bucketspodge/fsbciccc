@@ -1,6 +1,6 @@
-# FSBCICCC v0.2.22 — complete application source
+# FSBCICCC v0.2.23 — complete application source
 
-Current release: v0.2.22 integrates player identity fixes and overview/public team colours directly into the supplied v0.2.21 repository. See [CHANGES-v0.2.22.md](CHANGES-v0.2.22.md) for deployment, quota-safe testing and verification notes.
+Current release: v0.2.23 adds field-by-field manual/API reconciliation to the pending scoring review, based on v0.2.22. See [CHANGES-v0.2.23.md](CHANGES-v0.2.23.md) for deployment and verification notes. The previous release notes remain available in [CHANGES-v0.2.22.md](CHANGES-v0.2.22.md).
 
 v0.2.4 fixed the launch issues found in the independent review; v0.2.5 added the follow-up fixes from the second review; v0.2.6 added swaps with undrafted players, trades and one-Test trades; v0.2.7 added trade offer expiry; v0.2.8 allows players to be added after the draft. v0.2.9 replaces numeric draft order entry with manager-name reordering. v0.2.10 adds draft player filters, sorting and greyed-out owned players below available players. v0.2.11 adds private manager shortlists and latest completed Test XI indicators. v0.2.12 permits re-importing a series over existing players. v0.2.13 makes scoring weights read-only until explicitly edited. See CHANGES-v0.2.13.md and CHANGES-v0.2.12.md. See CHANGES-v0.2.11.md and CHANGES-v0.2.10.md. See CHANGES-v0.2.9.md and CHANGES-v0.2.8.md, ../CHANGES-v0.2.7.md, ../CHANGES-v0.2.6.md, ../CHANGES-v0.2.5.md and ../CHANGES-v0.2.4.md for every change and the upgrade steps for the existing site.
 

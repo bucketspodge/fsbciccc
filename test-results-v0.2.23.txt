@@ -1,0 +1,728 @@
+
+> fsbciccc@0.2.23 test
+> node --test tests/*.test.mjs
+
+TAP version 13
+# (node:3462) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: admin login with only two secrets; one-use invitations; permissions; password change and reset revoke sessions
+ok 1 - admin login with only two secrets; one-use invitations; permissions; password change and reset revoke sessions
+  ---
+  duration_ms: 217.290189
+  type: 'test'
+  ...
+# FSBCICCC v0.2.23 runtime configuration: ADMIN_PASSWORD is missing from the Worker runtime; SESSION_SECRET is missing from the Worker runtime
+# FSBCICCC v0.2.23 runtime configuration: ADMIN_PASSWORD is missing from the Worker runtime
+# FSBCICCC v0.2.23 runtime configuration: SESSION_SECRET is missing from the Worker runtime
+# FSBCICCC v0.2.23 runtime configuration: ADMIN_PASSWORD must contain at least 16 characters
+# FSBCICCC v0.2.23 runtime configuration: SESSION_SECRET must contain at least 32 characters
+# FSBCICCC v0.2.23 runtime configuration: SESSION_SECRET is not a text secret
+# FSBCICCC v0.2.23 runtime configuration: ADMIN_PASSWORD must contain no more than 256 characters
+# Subtest: invitation expiry, replacement, and login throttling
+ok 2 - invitation expiry, replacement, and login throttling
+  ---
+  duration_ms: 17.056264
+  type: 'test'
+  ...
+# Subtest: runtime secret diagnostics are precise, fail closed and never disclose secret values
+ok 3 - runtime secret diagnostics are precise, fail closed and never disclose secret values
+  ---
+  duration_ms: 1.861419
+  type: 'test'
+  ...
+# Subtest: private shortlist saved in D1, visible only to owner, omitted from admin backup and preserved on restore
+ok 4 - private shortlist saved in D1, visible only to owner, omitted from admin backup and preserved on restore
+  ---
+  duration_ms: 67.149989
+  type: 'test'
+  ...
+# Subtest: authenticated manager rename changes only own display name after completed draft, keeps existing session
+ok 5 - authenticated manager rename changes only own display name after completed draft, keeps existing session
+  ---
+  duration_ms: 129.602693
+  type: 'test'
+  ...
+# Subtest: career stats updates only matched players, even after draft, and visible to managers
+ok 6 - career stats updates only matched players, even after draft, and visible to managers
+  ---
+  duration_ms: 4.618856
+  type: 'test'
+  ...
+# Subtest: career import requires admin or player-management privileges and revocation works
+ok 7 - career import requires admin or player-management privileges and revocation works
+  ---
+  duration_ms: 0.54105
+  type: 'test'
+  ...
+# Subtest: validation rejects invalid source, dates, duplicate, unknown, malformed and inconsistent stats atomically
+ok 8 - validation rejects invalid source, dates, duplicate, unknown, malformed and inconsistent stats atomically
+  ---
+  duration_ms: 0.793011
+  type: 'test'
+  ...
+# Subtest: sorting preserves available-first ordering; missing averages last and zero valid
+ok 9 - sorting preserves available-first ordering; missing averages last and zero valid
+  ---
+  duration_ms: 0.759811
+  type: 'test'
+  ...
+# Subtest: uncapped and undefined averages survive backup validation; invalid values rejected
+ok 10 - uncapped and undefined averages survive backup validation; invalid values rejected
+  ---
+  duration_ms: 1.04994
+  type: 'test'
+  ...
+# (node:3468) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: commissioner grants are opt-in, granular, and cannot be assigned by a manager
+ok 11 - commissioner grants are opt-in, granular, and cannot be assigned by a manager
+  ---
+  duration_ms: 5.168658
+  type: 'test'
+  ...
+# Subtest: full commissioner privileges do not elevate manager ownership or administrator-only functions
+ok 12 - full commissioner privileges do not elevate manager ownership or administrator-only functions
+  ---
+  duration_ms: 2.631826
+  type: 'test'
+  ...
+# Subtest: scoring access shows review data but preserves private lineups and shortlist
+ok 13 - scoring access shows review data but preserves private lineups and shortlist
+  ---
+  duration_ms: 0.504094
+  type: 'test'
+  ...
+# Subtest: commissioner deadline privileges cannot reveal already locked selections or open a Test early
+ok 14 - commissioner deadline privileges cannot reveal already locked selections or open a Test early
+  ---
+  duration_ms: 13.063487
+  type: 'test'
+  ...
+# Subtest: backup privilege never exposes private third-party selections and trades
+ok 15 - backup privilege never exposes private third-party selections and trades
+  ---
+  duration_ms: 0.274365
+  type: 'test'
+  ...
+# Subtest: authenticated worker enforces grants and revocation on existing tokens; backups cannot restore permissions
+ok 16 - authenticated worker enforces grants and revocation on existing tokens; backups cannot restore permissions
+  ---
+  duration_ms: 98.8017
+  type: 'test'
+  ...
+# Subtest: default list groups available players first, then owned players, alphabetical within groups and does not mutate draft state
+ok 17 - default list groups available players first, then owned players, alphabetical within groups and does not mutate draft state
+  ---
+  duration_ms: 12.272779
+  type: 'test'
+  ...
+# Subtest: country, exact speciality and eligibility combine; all-rounders follow engine role rules
+ok 18 - country, exact speciality and eligibility combine; all-rounders follow engine role rules
+  ---
+  duration_ms: 0.426607
+  type: 'test'
+  ...
+# Subtest: search recognises country names, case and curly apostrophes
+ok 19 - search recognises country names, case and curly apostrophes
+  ---
+  duration_ms: 0.350942
+  type: 'test'
+  ...
+# Subtest: ownership and availability update immediately after draft pick, undo or later swap
+ok 20 - ownership and availability update immediately after draft pick, undo or later swap
+  ---
+  duration_ms: 0.299133
+  type: 'test'
+  ...
+# Subtest: every sort keeps available players first; filters reset to all players
+ok 21 - every sort keeps available players first; filters reset to all players
+  ---
+  duration_ms: 0.430031
+  type: 'test'
+  ...
+# Subtest: a newly picked player drops below every available player; undo restores availability
+ok 22 - a newly picked player drops below every available player; undo restores availability
+  ---
+  duration_ms: 0.378082
+  type: 'test'
+  ...
+# Subtest: all 24 manager orders preserve identities and produce correct snake and standard sequences
+ok 23 - all 24 manager orders preserve identities and produce correct snake and standard sequences
+  ---
+  duration_ms: 8.234062
+  type: 'test'
+  ...
+# Subtest: server rejects duplicate, missing and unknown team IDs, manager edits and post-start edits
+ok 24 - server rejects duplicate, missing and unknown team IDs, manager edits and post-start edits
+  ---
+  duration_ms: 0.746521
+  type: 'test'
+  ...
+# Subtest: soft expiry does not skip, auto draft or reject a late pick; next pick gets full time
+ok 25 - soft expiry does not skip, auto draft or reject a late pick; next pick gets full time
+  ---
+  duration_ms: 4.384781
+  type: 'test'
+  ...
+# Subtest: five minutes, pause/resume, extend, reset, and unlimited
+ok 26 - five minutes, pause/resume, extend, reset, and unlimited
+  ---
+  duration_ms: 1.020756
+  type: 'test'
+  ...
+# Subtest: timer controls require live draft permission and reject stale pick number and invalid durations
+ok 27 - timer controls require live draft permission and reject stale pick number and invalid durations
+  ---
+  duration_ms: 0.756456
+  type: 'test'
+  ...
+# Subtest: undo pauses with full timer, completed draft clears deadline, backup validates
+ok 28 - undo pauses with full timer, completed draft clears deadline, backup validates
+  ---
+  duration_ms: 1.800858
+  type: 'test'
+  ...
+# Subtest: legacy setup defaults to two minutes; existing live draft remains unlimited until configured
+ok 29 - legacy setup defaults to two minutes; existing live draft remains unlimited until configured
+  ---
+  duration_ms: 0.767953
+  type: 'test'
+  ...
+# Subtest: score uses historical weights across both innings
+ok 30 - score uses historical weights across both innings
+  ---
+  duration_ms: 0.921096
+  type: 'test'
+  ...
+# Subtest: snake order, auth, duplicate pick and pause
+ok 31 - snake order, auth, duplicate pick and pause
+  ---
+  duration_ms: 2.985231
+  type: 'test'
+  ...
+# Subtest: lineup authorization, no duplicates, role minimums and deadline
+ok 32 - lineup authorization, no duplicates, role minimums and deadline
+  ---
+  duration_ms: 3.424827
+  type: 'test'
+  ...
+# Subtest: four-round workflow including 0–0 draw, finals, manual protection
+ok 33 - four-round workflow including 0–0 draw, finals, manual protection
+  ---
+  duration_ms: 3.454343
+  type: 'test'
+  ...
+# Subtest: two default update slots, third optional, only during test dates, at most one per slot
+ok 34 - two default update slots, third optional, only during test dates, at most one per slot
+  ---
+  duration_ms: 18.139215
+  type: 'test'
+  ...
+# Subtest: provider recognises assisted wickets and flags run-outs
+ok 35 - provider recognises assisted wickets and flags run-outs
+  ---
+  duration_ms: 2.136116
+  type: 'test'
+  ...
+# Subtest: bulk CSV and spreadsheet paste normalise roles and countries
+ok 36 - bulk CSV and spreadsheet paste normalise roles and countries
+  ---
+  duration_ms: 3.072875
+  type: 'test'
+  ...
+# Subtest: bulk import rejects duplicates, bad rows, unauthorized or locked writes atomically
+ok 37 - bulk import rejects duplicates, bad rows, unauthorized or locked writes atomically
+  ---
+  duration_ms: 0.841765
+  type: 'test'
+  ...
+# Subtest: administrator can save seven scoring weights; invalid or manager writes are rejected
+ok 38 - administrator can save seven scoring weights; invalid or manager writes are rejected
+  ---
+  duration_ms: 0.511184
+  type: 'test'
+  ...
+# Subtest: new weights flow into team totals and ladder, lock at first open Test
+ok 39 - new weights flow into team totals and ladder, lock at first open Test
+  ---
+  duration_ms: 1.674447
+  type: 'test'
+  ...
+# Subtest: default keeps manual fields, publishes other API fields, includes runout
+ok 40 - default keeps manual fields, publishes other API fields, includes runout
+  ---
+  duration_ms: 4.026108
+  type: 'test'
+  ...
+# Subtest: select API for one field: exact preview, release only that field, later pulls update automatically
+ok 41 - select API for one field: exact preview, release only that field, later pulls update automatically
+  ---
+  duration_ms: 0.616184
+  type: 'test'
+  ...
+# Subtest: matching API value can also release manual protection
+ok 42 - matching API value can also release manual protection
+  ---
+  duration_ms: 0.255477
+  type: 'test'
+  ...
+# Subtest: lower choice held preserves override, explicit lower acceptance releases it
+ok 43 - lower choice held preserves override, explicit lower acceptance releases it
+  ---
+  duration_ms: 0.987075
+  type: 'test'
+  ...
+# Subtest: reject stale review, changed manual value, duplicate and run-out choices without changing scores or locks
+ok 44 - reject stale review, changed manual value, duplicate and run-out choices without changing scores or locks
+  ---
+  duration_ms: 1.870513
+  type: 'test'
+  ...
+# Subtest: withheld records cannot release fields and unprivileged managers cannot submit choices
+ok 45 - withheld records cannot release fields and unprivileged managers cannot submit choices
+  ---
+  duration_ms: 0.693721
+  type: 'test'
+  ...
+# Subtest: scoring commissioner can release all protected fields and no override remains
+ok 46 - scoring commissioner can release all protected fields and no override remains
+  ---
+  duration_ms: 0.266204
+  type: 'test'
+  ...
+# Subtest: actual reported API name spellings match existing players; dismissal types and substitute scoring retained
+ok 47 - actual reported API name spellings match existing players; dismissal types and substitute scoring retained
+  ---
+  duration_ms: 3.130141
+  type: 'test'
+  ...
+# Subtest: mocked provider fetch stages both previously unmatched records with no external request
+ok 48 - mocked provider fetch stages both previously unmatched records with no external request
+  ---
+  duration_ms: 23.326902
+  type: 'test'
+  ...
+# Subtest: custom alias and ID are persistent; conflicts and duplicate IDs are withheld
+ok 49 - custom alias and ID are persistent; conflicts and duplicate IDs are withheld
+  ---
+  duration_ms: 3.445559
+  type: 'test'
+  ...
+# Subtest: rename keeps ID, draft, selections, career, published stats, manual overrides and appearance records
+ok 50 - rename keeps ID, draft, selections, career, published stats, manual overrides and appearance records
+  ---
+  duration_ms: 1.228711
+  type: 'test'
+  ...
+# Subtest: player edits and alias mapping require appropriate permissions; duplicates and invalid values rejected
+ok 51 - player edits and alias mapping require appropriate permissions; duplicates and invalid values rejected
+  ---
+  duration_ms: 1.231526
+  type: 'test'
+  ...
+# Subtest: backup retains custom aliases and rejects invalid alias structures
+ok 52 - backup retains custom aliases and rejects invalid alias structures
+  ---
+  duration_ms: 1.297004
+  type: 'test'
+  ...
+# Subtest: repeated fresh imports respect field-level manual overrides, remain cumulative and preserve run-outs
+ok 53 - repeated fresh imports respect field-level manual overrides, remain cumulative and preserve run-outs
+  ---
+  duration_ms: 1.875241
+  type: 'test'
+  ...
+# Subtest: scoring weights are read-only by default with an explicit edit button
+ok 54 - scoring weights are read-only by default with an explicit edit button
+  ---
+  duration_ms: 1.252948
+  type: 'test'
+  ...
+# Subtest: editing exposes seven constrained inputs and explicit save and cancel controls without changing state
+ok 55 - editing exposes seven constrained inputs and explicit save and cancel controls without changing state
+  ---
+  duration_ms: 1.268801
+  type: 'test'
+  ...
+# Subtest: an open or finalised Test never exposes an edit control or form
+ok 56 - an open or finalised Test never exposes an edit control or form
+  ---
+  duration_ms: 0.477503
+  type: 'test'
+  ...
+# Subtest: actual supplied international Test: all four innings, all NZ scores, no mapped player flags, no API credential
+ok 57 - actual supplied international Test: all four innings, all NZ scores, no mapped player flags, no API credential
+  ---
+  duration_ms: 8.240161
+  type: 'test'
+  ...
+# Subtest: substitute catch counted once; fielding-only is not playing evidence; zero wicket bowler and zero run batter inferred
+ok 58 - substitute catch counted once; fielding-only is not playing evidence; zero wicket bowler and zero run batter inferred
+  ---
+  duration_ms: 0.833853
+  type: 'test'
+  ...
+# Subtest: manual appearance overrides independent of score, retained after repeated imports; public counts separate; pending data private
+ok 59 - manual appearance overrides independent of score, retained after repeated imports; public counts separate; pending data private
+  ---
+  duration_ms: 4.021041
+  type: 'test'
+  ...
+# Subtest: appearance records validate in backwards-compatible backups
+ok 60 - appearance records validate in backwards-compatible backups
+  ---
+  duration_ms: 1.270875
+  type: 'test'
+  ...
+# Subtest: schedule can be enabled and disabled after opening without changing match settings or lineups
+ok 61 - schedule can be enabled and disabled after opening without changing match settings or lineups
+  ---
+  duration_ms: 15.441609
+  type: 'test'
+  ...
+# Subtest: runouts remain flagged rather than being assumed direct; no bowling wicket
+ok 62 - runouts remain flagged rather than being assumed direct; no bowling wicket
+  ---
+  duration_ms: 0.796547
+  type: 'test'
+  ...
+# Subtest: provider ID mismatch flagged rather than silently assigning player scores
+ok 63 - provider ID mismatch flagged rather than silently assigning player scores
+  ---
+  duration_ms: 0.480608
+  type: 'test'
+  ...
+# Subtest: missing scorecard and different match ID return safe failure without echoing API key
+ok 64 - missing scorecard and different match ID return safe failure without echoing API key
+  ---
+  duration_ms: 22.362161
+  type: 'test'
+  ...
+# Subtest: provider search and setup preview via mocked API, including dates and IDs
+ok 65 - provider search and setup preview via mocked API, including dates and IDs
+  ---
+  duration_ms: 54.05216
+  type: 'test'
+  ...
+# Subtest: invalid dates, overlapping dates, duplicate match IDs and locked imports are rejected
+ok 66 - invalid dates, overlapping dates, duplicate match IDs and locked imports are rejected
+  ---
+  duration_ms: 2.776205
+  type: 'test'
+  ...
+# Subtest: provider squad failure preserves schedule preview, missing key fails without a request
+ok 67 - provider squad failure preserves schedule preview, missing key fails without a request
+  ---
+  duration_ms: 2.295266
+  type: 'test'
+  ...
+# Subtest: shortlist is manager-specific, persistent and not visible to admin or activity feed
+ok 68 - shortlist is manager-specific, persistent and not visible to admin or activity feed
+  ---
+  duration_ms: 3.501604
+  type: 'test'
+  ...
+# Subtest: shortlist reorder, removal, existing draft availability and deleted player cleanup
+ok 69 - shortlist reorder, removal, existing draft availability and deleted player cleanup
+  ---
+  duration_ms: 1.104844
+  type: 'test'
+  ...
+# Subtest: latest XI is explicit, dated, country-specific and recognizes Matt/Matthew Renshaw
+ok 70 - latest XI is explicit, dated, country-specific and recognizes Matt/Matthew Renshaw
+  ---
+  duration_ms: 1.317816
+  type: 'test'
+  ...
+# Subtest: XI validation rejects incomplete lists, duplicates, invalid sources and future dates; backups validate optional data
+ok 71 - XI validation rejects incomplete lists, duplicates, invalid sources and future dates; backups validate optional data
+  ---
+  duration_ms: 5.108197
+  type: 'test'
+  ...
+# Subtest: public match and team routes render selections, preserve privacy and escape names
+ok 72 - public match and team routes render selections, preserve privacy and escape names
+  ---
+  duration_ms: 23.142212
+  type: 'test'
+  ...
+# Subtest: spectator response is a strict projection and never publishes pending data or private state
+ok 73 - spectator response is a strict projection and never publishes pending data or private state
+  ---
+  duration_ms: 2.118218
+  type: 'test'
+  ...
+# Subtest: leaderboard includes undrafted players, both innings, zero and missing records distinctly
+ok 74 - leaderboard includes undrafted players, both innings, zero and missing records distinctly
+  ---
+  duration_ms: 0.357381
+  type: 'test'
+  ...
+# Subtest: public fixtures and ladder use existing rules; percentage infinity is explicit
+ok 75 - public fixtures and ladder use existing rules; percentage infinity is explicit
+  ---
+  duration_ms: 0.390712
+  type: 'test'
+  ...
+# Subtest: unauthenticated GET is read-only; no public mutation or initial database write
+ok 76 - unauthenticated GET is read-only; no public mutation or initial database write
+  ---
+  duration_ms: 19.450281
+  type: 'test'
+  ...
+# Subtest: spectator before competition initialisation returns empty public data without writing
+ok 77 - spectator before competition initialisation returns empty public data without writing
+  ---
+  duration_ms: 0.674051
+  type: 'test'
+  ...
+# Subtest: published fantasy selections use historical lineup and reconcile with team points, not current owners
+ok 78 - published fantasy selections use historical lineup and reconcile with team points, not current owners
+  ---
+  duration_ms: 0.436732
+  type: 'test'
+  ...
+# Subtest: pending selections stay private both before and after the deadline until opened
+ok 79 - pending selections stay private both before and after the deadline until opened
+  ---
+  duration_ms: 0.354407
+  type: 'test'
+  ...
+# Subtest: fresh teams use manager names; independent admin names work before, during and after draft
+ok 80 - fresh teams use manager names; independent admin names work before, during and after draft
+  ---
+  duration_ms: 7.166304
+  type: 'test'
+  ...
+# Subtest: names-only controls cannot edit draft settings or rename another manager, including a commissioner
+ok 81 - names-only controls cannot edit draft settings or rename another manager, including a commissioner
+  ---
+  duration_ms: 1.605011
+  type: 'test'
+  ...
+# Subtest: completed draft, selections, stats, colours, shortlists, privileges and scores survive renaming
+ok 82 - completed draft, selections, stats, colours, shortlists, privileges and scores survive renaming
+  ---
+  duration_ms: 5.049889
+  type: 'test'
+  ...
+# Subtest: series settings without names leave existing names intact and legacy names remain accepted
+ok 83 - series settings without names leave existing names intact and legacy names remain accepted
+  ---
+  duration_ms: 0.244591
+  type: 'test'
+  ...
+# Subtest: ownership is fixed when the draft completes; 8 undrafted players are free agents
+ok 84 - ownership is fixed when the draft completes; 8 undrafted players are free agents
+  ---
+  duration_ms: 5.307489
+  type: 'test'
+  ...
+# Subtest: swap: own player out, undrafted player in; lineup for an open Test is cleared
+ok 85 - swap: own player out, undrafted player in; lineup for an open Test is cleared
+  ---
+  duration_ms: 2.531063
+  type: 'test'
+  ...
+# Subtest: swap must leave a legal four
+ok 86 - swap must leave a legal four
+  ---
+  duration_ms: 1.17472
+  type: 'test'
+  ...
+# Subtest: window: closed from the deadline until the Test is finalised
+ok 87 - window: closed from the deadline until the Test is finalised
+  ---
+  duration_ms: 2.138529
+  type: 'test'
+  ...
+# Subtest: trade: propose, accept, uneven 2-for-1; offers hidden from other managers
+ok 88 - trade: propose, accept, uneven 2-for-1; offers hidden from other managers
+  ---
+  duration_ms: 3.380109
+  type: 'test'
+  ...
+# Subtest: trade: decline, withdraw, and offers cancelled when players move
+ok 89 - trade: decline, withdraw, and offers cancelled when players move
+  ---
+  duration_ms: 1.197524
+  type: 'test'
+  ...
+# Subtest: trade: rejected if a team could not field a legal four
+ok 90 - trade: rejected if a team could not field a legal four
+  ---
+  duration_ms: 0.890989
+  type: 'test'
+  ...
+# Subtest: one-Test trade: borrowed player usable only that Test, returns automatically at finalise
+ok 91 - one-Test trade: borrowed player usable only that Test, returns automatically at finalise
+  ---
+  duration_ms: 1.828519
+  type: 'test'
+  ...
+# Subtest: administrator can record, reverse and end trades; draft undo blocked after moves
+ok 92 - administrator can record, reverse and end trades; draft undo blocked after moves
+  ---
+  duration_ms: 1.147859
+  type: 'test'
+  ...
+# Subtest: backups with trades restore; damaged ownership is rejected
+ok 93 - backups with trades restore; damaged ownership is rejected
+  ---
+  duration_ms: 3.518049
+  type: 'test'
+  ...
+# Subtest: offer expiry: 24 h, 48 h or the next deadline; never later than the deadline
+ok 94 - offer expiry: 24 h, 48 h or the next deadline; never later than the deadline
+  ---
+  duration_ms: 1.55181
+  type: 'test'
+  ...
+# Subtest: offer expiry: 'next deadline' needs a deadline to be set
+ok 95 - offer expiry: 'next deadline' needs a deadline to be set
+  ---
+  duration_ms: 0.975888
+  type: 'test'
+  ...
+# Subtest: late squad additions: players can be added after the draft and signed in a swap
+ok 96 - late squad additions: players can be added after the draft and signed in a swap
+  ---
+  duration_ms: 0.980986
+  type: 'test'
+  ...
+# (node:3649) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: draft check: new constant-time check agrees with the old brute force
+ok 97 - draft check: new constant-time check agrees with the old brute force
+  ---
+  duration_ms: 1234.563031
+  type: 'test'
+  ...
+# Subtest: draft: administrator can force a pick only with the override flag
+ok 98 - draft: administrator can force a pick only with the override flag
+  ---
+  duration_ms: 4.622031
+  type: 'test'
+  ...
+# Subtest: late lineups: managers locked out, administrator can enter until the Test opens
+ok 99 - late lineups: managers locked out, administrator can enter until the Test opens
+  ---
+  duration_ms: 2.593639
+  type: 'test'
+  ...
+# Subtest: late lineups: a team without a lineup keeps its previous one
+ok 100 - late lineups: a team without a lineup keeps its previous one
+  ---
+  duration_ms: 2.681842
+  type: 'test'
+  ...
+# Subtest: reopen: finalised Test can be corrected; finals pairings are frozen
+ok 101 - reopen: finalised Test can be corrected; finals pairings are frozen
+  ---
+  duration_ms: 2.784498
+  type: 'test'
+  ...
+# Subtest: scorecard: hit wicket counts, unmatched substitutes warned, run-out fielder flagged
+ok 102 - scorecard: hit wicket counts, unmatched substitutes warned, run-out fielder flagged
+  ---
+  duration_ms: 2.167203
+  type: 'test'
+  ...
+# Subtest: publish: clean records applied with confirmation, flagged players untouched, manual fields kept
+ok 103 - publish: clean records applied with confirmation, flagged players untouched, manual fields kept
+  ---
+  duration_ms: 2.288026
+  type: 'test'
+  ...
+# Subtest: per-Test update times override the default schedule
+ok 104 - per-Test update times override the default schedule
+  ---
+  duration_ms: 15.948317
+  type: 'test'
+  ...
+# Subtest: rate limit: only failures count, and only per address
+ok 105 - rate limit: only failures count, and only per address
+  ---
+  duration_ms: 60.933032
+  type: 'test'
+  ...
+# FSBCICCC v0.2.23 runtime configuration: PASSWORD_PEPPER must contain at least 32 characters
+# Subtest: password pepper: adding PASSWORD_PEPPER keeps old passwords, then SESSION_SECRET can rotate
+ok 106 - password pepper: adding PASSWORD_PEPPER keeps old passwords, then SESSION_SECRET can rotate
+  ---
+  duration_ms: 228.466231
+  type: 'test'
+  ...
+# Subtest: backup: administrator export and restore round trip; managers refused; bad files rejected
+ok 107 - backup: administrator export and restore round trip; managers refused; bad files rejected
+  ---
+  duration_ms: 32.676895
+  type: 'test'
+  ...
+# FSBCICCC unexpected error /api/state Error: no such table: competition
+#     at Object.first (file:///mnt/data/manual-review-work/tests/v024.test.mjs:393:21)
+#     at select (file:///mnt/data/manual-review-work/src/worker.mjs:361:69)
+#     at read (file:///mnt/data/manual-review-work/src/worker.mjs:362:17)
+#     at stateReply (file:///mnt/data/manual-review-work/src/worker.mjs:485:30)
+#     at Object.fetch (file:///mnt/data/manual-review-work/src/worker.mjs:549:22)
+#     at async Object.call (file:///mnt/data/manual-review-work/tests/v024.test.mjs:405:13)
+#     at async TestContext.<anonymous> (file:///mnt/data/manual-review-work/tests/v024.test.mjs:590:11)
+#     at async Test.run (node:internal/test_runner/test:1054:7)
+#     at async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+# Subtest: errors: bad input is 400, unexpected faults are 500 without internals; reads do not write
+ok 108 - errors: bad input is 400, unexpected faults are 500 without internals; reads do not write
+  ---
+  duration_ms: 8.310076
+  type: 'test'
+  ...
+# Subtest: scheduler: one failing Test does not stop the next
+ok 109 - scheduler: one failing Test does not stop the next
+  ---
+  duration_ms: 2.938971
+  type: 'test'
+  ...
+# Subtest: flagged player with stale figures blocks finalising until reviewed (reviewer's scenario)
+ok 110 - flagged player with stale figures blocks finalising until reviewed (reviewer's scenario)
+  ---
+  duration_ms: 9.807054
+  type: 'test'
+  ...
+# Subtest: withheld player (wicket count mismatch) keeps stale figures until corrected or confirmed
+ok 111 - withheld player (wicket count mismatch) keeps stale figures until corrected or confirmed
+  ---
+  duration_ms: 2.382038
+  type: 'test'
+  ...
+# Subtest: run-outs: each new run-out asks once; earlier classification is kept
+ok 112 - run-outs: each new run-out asks once; earlier classification is kept
+  ---
+  duration_ms: 1.635107
+  type: 'test'
+  ...
+# Subtest: lower provider figures are held unless explicitly accepted
+ok 113 - lower provider figures are held unless explicitly accepted
+  ---
+  duration_ms: 1.783611
+  type: 'test'
+  ...
+# Subtest: restore validation rejects damaged competition data (reviewer's scenario)
+ok 114 - restore validation rejects damaged competition data (reviewer's scenario)
+  ---
+  duration_ms: 9.604577
+  type: 'test'
+  ...
+# Subtest: scheduler: a missed run is caught by the next one, and a failure is retried once
+ok 115 - scheduler: a missed run is caught by the next one, and a failure is retried once
+  ---
+  duration_ms: 13.645779
+  type: 'test'
+  ...
+1..115
+# tests 115
+# suites 0
+# pass 115
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2291.807607

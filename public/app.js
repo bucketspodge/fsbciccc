@@ -21,6 +21,7 @@ import {
   validateSeriesImport,
   overrideFields,
   reviewPlan,
+  RUNOUT_FIELDS,
   statName,
   tradingStatus,
   freeAgents,
@@ -32,12 +33,12 @@ import {
   commissionerPermissions,
   draftTimer,
   draftTimerRemaining,
-} from "./engine.js?v=0.2.22";
+} from "./engine.js?v=0.2.23";
 import {
   defaultDraftFilters,
   draftPlayerRows,
-} from "./draft-filters.js?v=0.2.22";
-import { scoringWeightsView } from "./scoring-editor.js?v=0.2.22";
+} from "./draft-filters.js?v=0.2.23";
+import { scoringWeightsView } from "./scoring-editor.js?v=0.2.23";
 const $ = (id) => document.getElementById(id),
   e = (v) =>
     String(v ?? "").replace(
@@ -697,6 +698,61 @@ function unmatchedNamesView(x) {
   if (!names.length) return "";
   return `<details class="section"><summary>Resolve unmatched provider names</summary><p class="muted">Only map confirmed identities. Saving discards pending reviews, not published points. Fetch again when quota permits. You can also edit multiple players under player management before fetching.</p>${names.map(alias => form("mapProviderName", `<input type="hidden" name="alias" value="${e(alias)}"><label>${e(alias)}<select name="player" required><option value="">Choose existing player</option>${opts(s.players.map(p=>[p.id,p.name+" ("+p.country+")"]), "")}</select></label>`, "Save mapping")).join("")}</details>`;
 }
+// A review choice is local until Publish is clicked; the server revalidates
+// the reviewed values and clears only overrides on successfully published records.
+function reviewChoices() {
+  return [...document.querySelectorAll("[data-review-choice]:checked")].map(el => JSON.parse(el.dataset.reviewChoice));
+}
+function reviewReleases(choices) {
+  const map = new Map();
+  for (const {id,field} of choices) {
+    if (!map.has(id)) map.set(id,new Set());
+    map.get(id).add(field);
+  }
+  return map;
+}
+function reviewStatus(x, id, step, releases = new Map()) {
+  if (!step) return "Ready";
+  if (step.action === "withheld") return "<strong>Withheld: manual entry needed</strong>";
+  if (step.action === "lower") return `<strong>Held: lower than published</strong><br><small>${e(step.lower.map(statName).join(", "))}</small>`;
+  const remaining = overrideFields(x.overrides?.[id]).filter(i => !releases.get(id)?.has(i));
+  return (step.classify ? "Updates; <strong>classify run-out</strong>" : "Ready") +
+    (remaining.length ? "<br><small>Manual fields kept</small>" : "") +
+    (releases.has(id) ? "<br><small>Selected fields return to API</small>" : "");
+}
+function reviewProjected(x, id, step) {
+  if (step?.action === "lower") return `${score(x.stats[id],s.weights)} (held) / ${score(step.next,s.weights)} if accepted`;
+  if (!step || step.action !== "apply") return Object.hasOwn(x.stats,id) ? score(x.stats[id],s.weights) + " (held)" : "— (held)";
+  return String(score(step.next,s.weights));
+}
+function refreshReviewChoices() {
+  const x = m();
+  if (!x?.review) return;
+  const releases = reviewReleases(reviewChoices()), plan = reviewPlan(s,x,x.review,releases);
+  for (const el of document.querySelectorAll("[data-review-status]")) {
+    const id = el.dataset.reviewStatus; el.innerHTML = reviewStatus(x,id,plan[id],releases);
+  }
+  for (const el of document.querySelectorAll("[data-review-projected]")) {
+    const id = el.dataset.reviewProjected; el.textContent = reviewProjected(x,id,plan[id]);
+  }
+  const lower = Object.values(plan).filter(p=>p.action === "lower").length;
+  const lowerBtn = $("publish-lower-review");
+  if (lowerBtn) {lowerBtn.hidden = !lower; lowerBtn.textContent = `Publish and accept lower figures (${lower})`;}
+}
+function manualComparisonView(x, plan) {
+  const r = x.review;
+  const records = Object.entries(r.stats).filter(([id]) => x.stats[id] && (overrideFields(x.overrides?.[id]).length || RUNOUT_FIELDS.some(i=>x.stats[id][i])));
+  if (!records.length) return "";
+  return `<div class="review-comparisons section"><h3>Manual vs API statistics</h3><p class="muted">Manual values stay protected unless you select Use API. This releases only the chosen field when publishing, so later pulls can update it. Run-outs remain manual. A lower or withheld record still needs its normal review.</p>${records.map(([id,v])=>{
+    const old=x.stats[id], protectedFields=overrideFields(x.overrides?.[id]);
+    const fields=[...new Set([...protectedFields,...RUNOUT_FIELDS.filter(i=>old[i])])].sort((a,b)=>a-b);
+    const allowed=can("scoring") && plan[id]?.action!=="withheld" && Array.isArray(r.blocking) && !r.blocking.length;
+    return `<details class="review-compare" open><summary><strong>${e(player(id)?.name || id)}</strong> · ${fields.length} manual field${fields.length===1?"":"s"}</summary>${table(["Statistic","Manual value","API value","Use API"],fields.map(i=>[
+      e(statName(i)),String(old[i]),RUNOUT_FIELDS.includes(i)?"—":String(v[i]),
+      RUNOUT_FIELDS.includes(i)?"Manual only":!allowed?"Manual kept":`<label class="check review-choice"><input type="checkbox" aria-label="Use API for ${e(player(id)?.name || id)}: ${e(statName(i))}" data-review-choice="${e(JSON.stringify({id,field:i,manual:old[i],api:v[i]}))}"><span>Use API</span></label>`
+    ]))}</details>`;
+  }).join("")}</div>`;
+}
 function reviewView(x) {
   let r = x.review,
     blocking = r.blocking || [],
@@ -705,41 +761,29 @@ function reviewView(x) {
     plan = reviewPlan(s, x, r),
     count = (k) => Object.values(plan).filter((p) => p.action === k).length,
     withheld = count("withheld"),
-    lower = count("lower"),
-    status = (id) => {
-      const p = plan[id];
-      if (!p) return "Ready";
-      if (p.action === "withheld") return "<strong>Withheld: manual entry needed</strong>";
-      if (p.action === "lower")
-        return `<strong>Held: lower than published</strong><br><small>${e(p.lower.map(statName).join(", "))}</small>`;
-      return (
-        (p.classify ? "Updates; <strong>classify run-out</strong>" : "Ready") +
-        (x.overrides[id] ? "<br><small>Manual fields kept</small>" : "")
-      );
-    };
+    lower = count("lower");
   const publishBtn = !r.warnings.length
-    ? btn("Publish validated import", { type: "publishReview", match: x.id })
+    ? btn("Publish validated import", { type: "publishReview", match: x.id, reviewAt: r.at })
     : canAccept
-      ? btn(`Publish clean records${withheld ? ` (withhold ${withheld})` : ""}`, { type: "publishReview", match: x.id, accept: true })
-      : btn("Publish validated import", { type: "publishReview", match: x.id }, "", true);
-  const lowerBtn =
-    lower && canAccept
-      ? btn(`Publish and accept lower figures (${lower})`, { type: "publishReview", match: x.id, accept: true, acceptLower: true }, "secondary")
-      : "";
+      ? btn(`Publish clean records${withheld ? ` (withhold ${withheld})` : ""}`, { type: "publishReview", match: x.id, reviewAt: r.at, accept: true })
+      : btn("Publish validated import", { type: "publishReview", match: x.id, reviewAt: r.at }, "", true);
+  const lowerBtn = canAccept ? `<button id="publish-lower-review" class="secondary" ${lower?"":"hidden"} data-action="${e(JSON.stringify({type:"publishReview",match:x.id,reviewAt:r.at,accept:true,acceptLower:true}))}">Publish and accept lower figures (${lower})</button>` : "";
   return `<div class="card"><h2>Pending API review</h2><p>${e(new Date(r.at).toLocaleString())} · ${Object.keys(r.stats).length} player records</p>${blocking.length ? `<p><strong>Scorecard structure problems (cannot publish):</strong></p>${blocking.map((w) => `<p class="chip warn">${e(w)}</p>`).join("")}` : ""}${r.warnings
     .filter((w) => !blocking.includes(w))
     .map((w) => `<p class="chip warn">${e(w)}</p>`)
     .join("")}${table(
-    ["Player", "On publish", "1st inn.", "2nd inn.", "Total", "Appearance evidence"],
+    ["Player", "On publish", "Stored points", "API 1st inn.", "API 2nd inn.", "API total", "Publish total", "Appearance evidence"],
     Object.entries(r.stats).map(([id, v]) => [
       e(player(id)?.name),
-      status(id),
+      `<span data-review-status="${e(id)}">${reviewStatus(x,id,plan[id])}</span>`,
+      Object.hasOwn(x.stats,id) ? score(x.stats[id],s.weights) : "—",
       score(v.slice(0, 7), s.weights),
       score(v.slice(7), s.weights),
       score(v, s.weights),
+      `<strong data-review-projected="${e(id)}">${e(reviewProjected(x,id,plan[id]))}</strong>`,
       e(appearanceLabels[r.appearances?.[id] ?? "unknown"]),
     ]),
-  )}${unmatchedNamesView(x)}<div class="row">${publishBtn}${lowerBtn}${btn("Discard import", { type: "discardReview", match: x.id }, "secondary")}</div><p class="muted">Points shown are from the provider and exclude run-outs, which are always entered manually. Run-out fielders' other statistics are updated; classify each new run-out as direct or assisted under Manual player statistics. Withheld players keep their current figures until corrected or confirmed. Figures lower than already published are held unless you accept them. Players not in the pool are ignored. Known substitute fielding points count but do not confirm an appearance.</p></div>`;
+  )}${manualComparisonView(x,plan)}${unmatchedNamesView(x)}<div class="row">${publishBtn}${lowerBtn}${btn("Discard import", { type: "discardReview", match: x.id }, "secondary")}</div><p class="muted">API points exclude run-outs. Stored points include all currently published statistics, including any manual entries. Publish total includes the chosen manual fields and run-outs; held records show the retained total unless explicitly accepted. Classify new run-outs as direct or assisted under Manual player statistics. Withheld players keep their current figures until corrected or confirmed. Known substitute fielding points count but do not confirm an appearance.</p></div>`;
 }
 function bulkImportView() {
   return `<div class="section" style="border-top:1px solid #dce5df;padding-top:18px"><h3>Bulk import players</h3>${s.draft.status !== "setup" ? '<p class="muted">The draft has started: new players join as undrafted players that managers can sign with a swap.</p>' : ""}<p class="muted">Paste three columns (Name, Country, Role) from Excel or Google Sheets, or upload a CSV. A fourth Provider ID column is optional. Maximum 200 players per import.</p><label>Upload CSV or TSV file<input type="file" id="player-import-file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain"></label><label>Player data<textarea id="player-import-text" rows="7" style="display:block;width:100%;box-sizing:border-box" placeholder="Name,Country,Role,Provider ID&#10;Example Player,Australia,Batter,&#10;Example Bowler,New Zealand,Bowler,"></textarea></label><div class="row"><button type="button" id="preview-players">Preview import</button></div><div id="player-import-preview" aria-live="polite"></div></div>`;
@@ -1243,6 +1287,11 @@ document.addEventListener("click", (ev) => {
   }
   if (b.dataset.action) {
     let a = JSON.parse(b.dataset.action);
+    if (a.type === "publishReview") {
+      a.useApiFields = reviewChoices();
+      const message = [a.useApiFields.length ? `Return ${a.useApiFields.length} selected manual field(s) to automatic API updates when published.` : "", a.acceptLower ? "Accept lower figures for all eligible held records?" : ""].filter(Boolean).join("\n");
+      if (message && !confirm(message)) return;
+    }
     if (
       [
         "finalise",
@@ -1279,6 +1328,7 @@ document.addEventListener("click", (ev) => {
 });
 document.addEventListener("change", (ev) => {
   let el = ev.target;
+  if (el.dataset.reviewChoice) { refreshReviewChoices(); return; }
   if (el.dataset.draftFilter) {
     draftFilters[el.dataset.draftFilter] = el.value;
     refreshDraftResults();

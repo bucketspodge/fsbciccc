@@ -57,3 +57,11 @@
 
 /* Public match and team drill-downs */
 .public-detail-link{color:var(--green);font-weight:650;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}.public-detail-link:focus-visible{outline:2px solid var(--green);outline-offset:3px}.public-match-link{text-align:center;margin:10px 0 16px;font-size:13px}.public-selection .player>div{min-width:0;overflow-wrap:anywhere}.public-selection .player>strong{font-variant-numeric:tabular-nums;flex-shrink:0}
+
+/* Manual/API reconciliation stays separate from the full-width review table. */
+.review-compare{border:1px solid var(--line);border-radius:9px;padding:10px 12px;margin:8px 0;min-width:0}
+.review-compare summary{cursor:pointer;color:var(--green);padding:4px 0}
+.review-compare table{white-space:normal;min-width:300px}
+.review-compare td:last-child{text-align:left}
+.review-choice{font-weight:500;white-space:nowrap}
+.review-choice input{flex-shrink:0}

@@ -1104,7 +1104,7 @@ export const statName = (i) =>
 const isRunoutReason = (why) => /^Run-out needs manual entry/.test(String(why));
 // What publishing a staged review would do for each player, without changing anything.
 // Used by publishReview and by the review screen so both always agree.
-export function reviewPlan(s, m, r = m.review) {
+export function reviewPlan(s, m, r = m.review, releases = new Map()) {
   const flagged = r?.flagged || {},
     plan = {};
   for (const [id, values] of Object.entries(r?.stats || {})) {
@@ -1114,7 +1114,7 @@ export function reviewPlan(s, m, r = m.review) {
       plan[id] = { action: "withheld", reasons };
       continue;
     }
-    const keep = overrideFields(m.overrides?.[id]),
+    const keep = overrideFields(m.overrides?.[id]).filter(i => !releases.get(id)?.has(i)),
       old = m.stats[id],
       next = values.map((v, i) =>
         RUNOUT_FIELDS.includes(i)
@@ -1867,12 +1867,31 @@ export function apply(s, actor, a, now = Date.now()) {
         !r.warnings.length || (!legacy && a.accept === true),
         "Review has data warnings. Confirm 'Publish clean records' to skip flagged players, or use manual entry.",
       );
-      const plan = reviewPlan(s, m, r),
+      // Compare-and-release only the explicitly chosen fields, in the same
+      // transaction as publishing. Never release an override on a held record.
+      const releases = new Map();
+      if (a.reviewAt !== undefined || a.useApiFields !== undefined)
+        assert(a.reviewAt === r.at, "The pending review changed. Refresh and review again.");
+      if (a.useApiFields !== undefined) {
+        assert(Array.isArray(a.useApiFields) && a.useApiFields.length <= s.players.length * 10, "Invalid API field choices");
+        const baseline = reviewPlan(s, m, r);
+        for (const choice of a.useApiFields) {
+          assert(choice && typeof choice === "object", "Invalid API field choice");
+          const { id, field, manual, api } = choice;
+          assert(s.players.some(p => p.id === id) && Number.isInteger(field) && field >= 0 && field < 14 && !RUNOUT_FIELDS.includes(field), "Invalid API field choice");
+          assert(baseline[id] && baseline[id].action !== "withheld" && overrideFields(m.overrides?.[id]).includes(field) && m.stats[id] && m.stats[id][field] === manual && r.stats[id]?.[field] === api, "Manual or API figures changed, or player is withheld. Refresh and review again.");
+          if (!releases.has(id)) releases.set(id, new Set());
+          assert(!releases.get(id).has(field), "Duplicate API field choice");
+          releases.get(id).add(field);
+        }
+      }
+      const plan = reviewPlan(s, m, r, releases),
         inPool = (id) => s.players.some((p) => p.id === id);
       let applied = 0,
         withheld = 0,
         lowered = 0,
-        toClassify = 0;
+        toClassify = 0,
+        released = 0;
       m.unresolved ??= {};
       m.runoutCounts ??= {};
       const published = new Set();
@@ -1894,6 +1913,12 @@ export function apply(s, actor, a, now = Date.now()) {
           continue;
         }
         m.stats[id] = step.next;
+        if (releases.has(id)) {
+          const fields = overrideFields(m.overrides[id]).filter(i => !releases.get(id).has(i));
+          released += releases.get(id).size;
+          if (fields.length) m.overrides[id] = fields;
+          else delete m.overrides[id];
+        }
         published.add(id);
         applied++;
         if (r.runouts) m.runoutCounts[id] = step.runouts;
@@ -1913,6 +1938,7 @@ export function apply(s, actor, a, now = Date.now()) {
           }
       }
       const notes = [
+        released && `${released} manual field${released === 1 ? "" : "s"} returned to API`,
         withheld && `${withheld} withheld for manual entry`,
         lowered && `${lowered} with lower figures held for review`,
         toClassify && `${toClassify} run-out${toClassify > 1 ? "s" : ""} to classify`,
