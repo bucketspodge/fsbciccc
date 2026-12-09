@@ -1,0 +1,90 @@
+/* Public fixtures only: consistent status, dates, matchup and score rows. */
+#results > .grid.wide:has(> .card > .fixture) {
+  row-gap: 0;
+}
+#results > .grid.wide:has(> .card > .fixture) > .card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 0;
+}
+#results > .grid.wide:has(> .card > .fixture) > .card > .row.between {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+#results > .grid.wide:has(> .card > .fixture) > .card > .row.between h3 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+#results > .grid.wide:has(> .card > .fixture) > .card > small {
+  display: block;
+  margin-top: 5px;
+  overflow-wrap: anywhere;
+}
+#results > .grid.wide:has(> .card > .fixture) > .card > .fixture {
+  grid-template-columns: minmax(0, 1fr) 18px minmax(0, 1fr);
+  gap: 7px;
+  align-items: stretch;
+  margin-top: 10px;
+}
+#results > .grid.wide:has(> .card > .fixture) > .card > .fixture > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 90px;
+  padding: 10px 6px;
+}
+#results > .grid.wide:has(> .card > .fixture) > .card > .fixture > div > a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.35;
+}
+#results > .grid.wide:has(> .card > .fixture) > .card > .fixture > div > strong {
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+#results > .grid.wide:has(> .card > .fixture) > .card > .fixture > span {
+  align-self: center;
+}
+#results > .grid.wide:has(> .card > .fixture) > .card > .public-match-link {
+  margin: 10px 0 8px;
+}
+#results > .grid.wide:has(> .card > .fixture) > .card > h3.section {
+  margin: 10px 0 0;
+}
+/* Align the same logical rows across cards, even when names wrap differently.
+   Optional finals headings get their own tracks and don't shift other cards. */
+@supports (grid-template-rows: subgrid) {
+  #results > .grid.wide:has(> .card > .fixture) > .card {
+    grid-row: span 9;
+    grid-template-rows: subgrid;
+  }
+  #results > .grid.wide:has(> .card > .fixture) > .card > .row.between { display: contents; }
+  #results > .grid.wide:has(> .card > .fixture) > .card > .row.between > h3 { grid-row: 1; align-self: start; }
+  #results > .grid.wide:has(> .card > .fixture) > .card > .row.between > .chip { grid-row: 2; justify-self: start; align-self: start; margin-top: 8px; }
+  #results > .grid.wide:has(> .card > .fixture) > .card > small { grid-row: 3; }
+  #results > .grid.wide:has(> .card > .fixture) > .card > h3.section { grid-row: 4; }
+  #results > .grid.wide:has(> .card > .fixture) > .card > h3.section ~ h3.section { grid-row: 7; }
+  #results > .grid.wide:has(> .card > .fixture) > .card > .fixture { grid-row: 5; }
+  #results > .grid.wide:has(> .card > .fixture) > .card > .fixture ~ .fixture { grid-row: 8; }
+  #results > .grid.wide:has(> .card > .fixture) > .card > .public-match-link { grid-row: 6; }
+  #results > .grid.wide:has(> .card > .fixture) > .card > .public-match-link ~ .public-match-link { grid-row: 9; }
+  #results > .grid.wide:has(> .card > .fixture) > .card > p.muted { grid-row: 4 / 7; align-self: start; }
+}
+@media (max-width: 600px) {
+  #results > .grid.wide:has(> .card > .fixture) { row-gap: 12px; }
+  /* On single-column phones, there is no neighbouring card to align with. */
+  #results > .grid.wide:has(> .card > .fixture) > .card { grid-row: auto; grid-template-rows: none; }
+  #results > .grid.wide:has(> .card > .fixture) > .card > .row.between { display: grid; }
+  #results > .grid.wide:has(> .card > .fixture) > .card > :is(small,h3.section,.fixture,.public-match-link,p.muted) { grid-row: auto !important; }
+  #results > .grid.wide:has(> .card > .fixture) > .card > .row.between > :is(h3,.chip) { grid-row: auto; margin-top: 0; }
+}
+/* Use a balanced two-by-two layout on tablet widths, with space between rows. */
+@media (min-width: 601px) and (max-width: 978px) {
+  #results > .grid.wide:has(> .card > .fixture) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #results > .grid.wide:has(> .card > .fixture) > .card { margin-bottom: 12px; }
+}
