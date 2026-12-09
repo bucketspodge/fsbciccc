@@ -1,0 +1,8 @@
+// Known provider spelling variants only; never fuzzy-match a player.
+const norm = (s) => {
+  const key = String(s || "").normalize("NFKD").replace(/\p{M}/gu, "")
+    .toLowerCase().replace(/[^a-z0-9]/g, "");
+  const aliases = { stevensmith: "stevesmith", stevenpeterdevereuxsmith: "stevesmith",
+    williamorourke: "willorourke", mattrenshaw: "matthewrenshaw" };
+  return Object.hasOwn(aliases, key) ? aliases[key] : key;
+};
