@@ -235,7 +235,8 @@ export const teamScore = (s, m, t) =>
     (sum, id) => sum + score(m.stats[id], s.weights),
     0,
   );
-export function ladder(s) {
+// Official by default; provisional results are opt-in and never seed finals.
+export function ladder(s, includeLive = false) {
   let rows = s.teams.map((t) => ({
     ...t,
     w: 0,
@@ -247,8 +248,11 @@ export function ladder(s) {
     pct: 0,
   }));
   for (let m of s.matches.slice(0, 3)) {
-    if (m.status !== "final") continue;
+    if (m.status !== "final" && !(includeLive && m.status === "live")) continue;
     for (let [a, b] of fixtures(s, m.id)) {
+      // An opened fixture without any recorded selected-player score has not
+      // started scoring yet. Do not award a provisional 0–0 draw prematurely.
+      if (m.status === "live" && ![a,b].some(id => (m.lineups[id] || []).some(p => Object.hasOwn(m.stats, p)))) continue;
       let x = rows.find((t) => t.id === a),
         y = rows.find((t) => t.id === b),
         u = teamScore(s, m, a),
@@ -279,6 +283,26 @@ export function ladder(s) {
       (b.pct === a.pct ? 0 : b.pct > a.pct ? 1 : -1) ||
       a.id - b.id,
   );
+}
+// Stable comparison against the official ladder, not an earlier browser refresh.
+export function ladderSnapshot(s) {
+  const official = ladder(s), live = ladder(s, true);
+  const rounds = s.matches.slice(0, 3);
+  const liveRounds = rounds.filter(m => m.status === "live");
+  const hasOfficial = rounds.some(m => m.status === "final");
+  const ranks = new Map(official.map((t,i) => [t.id,i+1]));
+  const timestamps = rounds.filter(m => m.status === "live" || m.status === "final")
+    .map(m => m.lastScorePublishedAt || (m.lastUpdate?.status === "published" && !/^0 players published/.test(m.lastUpdate.message || "") ? m.lastUpdate.at : null))
+    .filter(t => typeof t === "string" && Number.isFinite(Date.parse(t)))
+    .sort((a,b) => Date.parse(b)-Date.parse(a));
+  const project = (rows, provisional) => rows.map(({id,w,l,d,for:pf,against,points,pct},i) => ({
+    id,rank:i+1,played:w+l+d,w,l,d,for:pf,against,points,
+    percentage:Number.isFinite(pct)?pct:null,infinitePercentage:pct===Infinity,
+    movement:provisional && hasOfficial ? ranks.get(id)-(i+1) : null,
+  }));
+  return {official:project(official,false),live:project(live,true),
+    liveRounds:liveRounds.map(m => ({id:m.id,name:m.name})),hasOfficial,
+    lastScorePublishedAt:timestamps[0] || null};
 }
 export function fixtures(s, id) {
   if (id === 1)
@@ -1639,6 +1663,7 @@ export function apply(s, actor, a, now = Date.now()) {
           v !== before[i] && !RUNOUT_FIELDS.includes(i) ? [i] : [],
         );
       m.stats[p.id] = [...a.values];
+      m.lastScorePublishedAt = new Date(now).toISOString();
       m.overrides[p.id] = [...new Set([...kept, ...changed])].sort(
         (x, y) => x - y,
       );
@@ -1943,6 +1968,7 @@ export function apply(s, actor, a, now = Date.now()) {
         lowered && `${lowered} with lower figures held for review`,
         toClassify && `${toClassify} run-out${toClassify > 1 ? "s" : ""} to classify`,
       ].filter(Boolean);
+      if (applied > 0) m.lastScorePublishedAt = new Date(now).toISOString();
       m.lastUpdate = {
         at: new Date(now).toISOString(),
         status: "published",

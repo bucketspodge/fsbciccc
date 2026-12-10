@@ -1,4 +1,4 @@
-import { fixtures, ladder, score, teamScore, locked, appearanceStatus } from './engine.mjs';
+import { fixtures, ladderSnapshot, score, teamScore, locked, appearanceStatus } from './engine.mjs';
 
 // Public API is an explicit projection, never the authenticated state or a backup.
 // Only committed statistics from opened/finalised rounds are published.
@@ -23,10 +23,8 @@ export function spectatorView(s, now = Date.now()) {
       homeSelected: selected(m,a), awaySelected: selected(m,b),
     })),
   }));
-  const standings = ladder(s).map(({id,w,l,d,for:pf,against,points,pct}, i) => ({
-    id, rank:i+1, w,l,d,for:pf,against,points, percentage: Number.isFinite(pct) ? pct : null,
-    infinitePercentage: pct === Infinity,
-  }));
+  const ladderData = ladderSnapshot(s);
+  const standings = ladderData.official;
   const players = s.players.map(({id,name,country,role}) => {
     const rounds = s.matches.map(m => {
       const values = published(m) && Object.hasOwn(m.stats,id) ? m.stats[id] : null;
@@ -38,5 +36,5 @@ export function spectatorView(s, now = Date.now()) {
       runs:recorded.length ? recorded.reduce((n,r)=>n+r.runs,0):null,
       wickets:recorded.length ? recorded.reduce((n,r)=>n+r.wickets,0):null};
   });
-  return {title:s.title,teams,matches,standings,players};
+  return {title:s.title,teams,matches,standings,players,liveStandings:ladderData.live,liveRounds:ladderData.liveRounds,hasOfficial:ladderData.hasOfficial,lastScorePublishedAt:ladderData.lastScorePublishedAt};
 }

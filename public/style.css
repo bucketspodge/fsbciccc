@@ -65,3 +65,6 @@
 .review-compare td:last-child{text-align:left}
 .review-choice{font-weight:500;white-space:nowrap}
 .review-choice input{flex-shrink:0}
+
+/* Live / official ladder */
+.ladder-toolbar{margin-bottom:12px;gap:10px}.ladder-switch{display:flex;gap:5px;flex-wrap:wrap}.ladder-switch button{padding:8px 12px}.ladder-note{font-size:12px;margin:12px 0 5px}.ladder-up{color:#176447;font-weight:700}.ladder-down{color:#a63c36;font-weight:700}.ladder-card .tablewrap{margin:0}.ladder-card td:first-child{font-weight:650}.ladder-card .teamdot{flex-shrink:0}

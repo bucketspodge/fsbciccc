@@ -14,7 +14,7 @@ import {
   searchSeries,
   loadSeriesSetup,
 } from "./provider.mjs";
-export const VERSION = "0.2.23";
+export const VERSION = "0.2.24";
 const json = (x, status = 200, extra = {}) =>
   new Response(JSON.stringify(x), {
     status,

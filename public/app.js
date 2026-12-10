@@ -11,7 +11,7 @@ import {
   legal,
   locked,
   teamScore,
-  ladder,
+  ladderSnapshot,
   fixtures,
   initial,
   apply,
@@ -33,12 +33,14 @@ import {
   commissionerPermissions,
   draftTimer,
   draftTimerRemaining,
-} from "./engine.js?v=0.2.23";
+} from "./engine.js?v=0.2.24";
 import {
   defaultDraftFilters,
   draftPlayerRows,
-} from "./draft-filters.js?v=0.2.23";
-import { scoringWeightsView } from "./scoring-editor.js?v=0.2.23";
+} from "./draft-filters.js?v=0.2.24";
+import { scoringWeightsView } from "./scoring-editor.js?v=0.2.24";
+import { renderLadder } from "./ladder-view.js?v=0.2.24";
+let ladderChoice = null;
 const $ = (id) => document.getElementById(id),
   e = (v) =>
     String(v ?? "").replace(
@@ -632,20 +634,7 @@ function tradesView() {
   }</div>`;
 }
 function ladderView() {
-  return `<div class="card">${table(
-    ["Rank", "Team", "W", "L", "D", "For", "Against", "%", "Pts"],
-    ladder(s).map((t, i) => [
-      i + 1,
-      name(t.id),
-      t.w,
-      t.l,
-      t.d,
-      t.for,
-      t.against,
-      Number.isFinite(t.pct) ? t.pct.toFixed(1) : "∞",
-      `<strong>${t.points}</strong>`,
-    ]),
-  )}<small>Only finalised regular rounds count. 2 points per win; 1 per draw. Percentage breaks ties; equal percentage uses team ID provisionally.</small></div>`;
+  return renderLadder(ladderSnapshot(s), ladderChoice, name, table);
 }
 function scoring() {
   let x = m(),
@@ -1169,6 +1158,7 @@ function render() {
 document.addEventListener("click", (ev) => {
   let b = ev.target.closest("button");
   if (!b) return;
+  if (b.dataset.ladderMode) { ladderChoice = b.dataset.ladderMode; render(); document.querySelector(`[data-ladder-mode="${ladderChoice}"]`)?.focus(); return; }
   if (b.id === "use-manager-names") {
     const f = b.parentElement.querySelector('form[data-form="teamNames"]');
     if (admin() && f) s.teams.forEach(t => { f.elements["name" + t.id].value = managerNames[t.id - 1]; });
