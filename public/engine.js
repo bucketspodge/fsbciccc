@@ -22,6 +22,22 @@ export const score = (stats, weights) =>
 // is provisional evidence; only a human-confirmed status is official.
 export const appearanceLabels = { unknown:"Unconfirmed", inferred:"Played (inferred)", played:"Played (confirmed)", substitute:"Substitute fielder", "not-played":"Did not play" };
 export const appearanceStatus = (m,id) => m.appearanceOverrides?.[id] ?? m.appearances?.[id] ?? "unknown";
+export const availabilityLabels = { available: "Available", doubtful: "Doubtful", injured: "Injured", withdrawn: "Withdrawn", unavailable: "Unavailable", announced: "Selection announced", confirmed: "Confirmed in XI" };
+// Earlier published Test only; never count an upcoming Test or its pending review.
+export function previousTest(s, matchId) {
+  return s.matches.filter(m => m.id < matchId && m.status === "final").sort((a,b) => b.id-a.id)[0] ?? null;
+}
+export function previousTestPoints(s, matchId, id) {
+  const m = previousTest(s, matchId);
+  return m && Object.hasOwn(m.stats,id) ? score(m.stats[id],s.weights) : null;
+}
+export function previousLineup(s, matchId, teamId) {
+  const m = previousTest(s, matchId);
+  if (!m) return { match: null, ids: [], valid: false };
+  const ids = [...(m.lineups[teamId] || [])], owned = new Set(squad(s,teamId).map(p=>p.id));
+  const eligible = ids.filter(id => owned.has(id) && (!activeLoan(s,id) || activeLoan(s,id).loanMatch === matchId));
+  return {match:m, ids:eligible, valid:legal(s,eligible)};
+}
 export const nowISO = () => new Date().toISOString();
 // Errors caused by the request (bad input, rule breach) rather than a server fault.
 export class UserError extends Error {}
@@ -230,6 +246,16 @@ export function canComplete(s, team, chosen) {
 }
 export const locked = (m, now = Date.now()) =>
   m.status !== "pending" || (m.deadline && Date.parse(m.deadline) <= now);
+// Individual series points, independent of fantasy lineup selection or ownership.
+// Only committed scores from opened/finalised Tests count; null means no record.
+export function playerSeriesPoints(s, id) {
+  let total = null;
+  for (const m of s.matches) {
+    if (!["live", "final"].includes(m.status) || !Object.hasOwn(m.stats, id)) continue;
+    total = (total ?? 0) + score(m.stats[id], s.weights);
+  }
+  return total;
+}
 export const teamScore = (s, m, t) =>
   (m.lineups[t] || []).reduce(
     (sum, id) => sum + score(m.stats[id], s.weights),
@@ -778,6 +804,16 @@ export function validateBackup(b) {
         (m.unresolved === undefined || isObj(m.unresolved)),
       where,
     );
+    if (m.lineupSubmittedAt !== undefined) {
+      bad(isObj(m.lineupSubmittedAt), `${where} lineup submission times`);
+      for (const [t,at] of Object.entries(m.lineupSubmittedAt))
+        bad(Object.hasOwn(m.lineups,t) && isTime(at), `${where} lineup submission time`);
+    }
+    if (m.availability !== undefined) {
+      bad(isObj(m.availability), `${where} availability`);
+      for (const [id,r] of Object.entries(m.availability))
+        bad(ids.has(id) && isObj(r) && Object.hasOwn(availabilityLabels,r.status) && typeof r.note === "string" && r.note.length <= 240 && isTime(r.at), `${where} player availability`);
+    }
     // Saved lineups for Tests still open must use currently owned players;
     // locked lineups are a historical record and only need to be legal.
     for (let [t, lineup] of Object.entries(m.lineups))
@@ -888,6 +924,7 @@ function afterOwnership(s, teams, now) {
       let ids = m.lineups[t];
       if (ids && !ids.every((id) => s.owner[id] === t)) {
         delete m.lineups[t];
+        if (m.lineupSubmittedAt) delete m.lineupSubmittedAt[t];
         notes.push(`${teamName(s, t)}'s ${m.name} lineup cleared`);
       }
     }
@@ -1008,10 +1045,25 @@ function validateAliases(aliases) {
     return alias;
   });
 }
+// Use the latest finalised series Test, not a stale pre-series XI. A newer
+// verified imported XI can supersede it; same-date XI fills unknown/inferred
+// evidence only. Never infer non-participation from an absent score.
+export function lastTestEvidence(s, p, matchId = Infinity) {
+  const m = previousTest(s,matchId), target = s.matches.find(x=>x.id===matchId);
+  const imported = s.lastTestXI?.[p.country];
+  const x = imported && (!target?.start || imported.date < target.start) ? imported : null;
+  const fromXI = () => ({status:x.xi.some(n=>identityKeys(p).has(playerNameKey(n))) ? "played" : "not-played", date:x.date, match:x.match, source:"imported XI"});
+  if (x && (!m || (m.start && x.date > m.start))) return fromXI();
+  if (m) {
+    const status=appearanceStatus(m,p.id);
+    if (x && x.date===m.start && !Object.hasOwn(m.appearanceOverrides||{},p.id) && !(status === "unknown" && Object.hasOwn(m.appearances||{},p.id)) && ["unknown","inferred"].includes(status)) return fromXI();
+    return {status,date:m.start,match:m.name,source:"series appearance"};
+  }
+  return x ? fromXI() : {status:"unknown",date:"",match:"",source:""};
+}
 export function lastTestStatus(s, p) {
-  const x = s.lastTestXI?.[p.country];
-  if (!x) return "unknown";
-  return x.xi.some((n) => identityKeys(p).has(playerNameKey(n))) ? "played" : "not-played";
+  const status=lastTestEvidence(s,p).status;
+  return status==="played" ? "played" : ["not-played","substitute"].includes(status) ? "not-played" : "unknown";
 }
 export function validateLastTestXI(rows, now = Date.now()) {
   assert(
@@ -1411,6 +1463,7 @@ export function apply(s, actor, a, now = Date.now()) {
       assert(s.draft.status === "setup", "Player pool locked");
       let p = player();
       s.players = s.players.filter((x) => x.id !== p.id);
+      for (const m of s.matches) if (m.availability) delete m.availability[p.id];
       for (const t of Object.keys(s.shortlists || {}))
         s.shortlists[t] = s.shortlists[t].filter((id) => id !== p.id);
       msg = `Removed ${p.name}`;
@@ -1512,6 +1565,18 @@ export function apply(s, actor, a, now = Date.now()) {
       msg = "Last draft pick reversed";
       break;
     }
+    case "playerAvailability": {
+      needPermission("players");
+      const m=match(), p=player();
+      assert(m.status === "pending", "Availability can only be edited for pending Tests");
+      assert(a.status === "unknown" || Object.hasOwn(availabilityLabels,a.status), "Invalid availability status");
+      assert(typeof (a.note ?? "") === "string" && (a.note ?? "").length <= 240, "Availability note must be at most 240 characters");
+      m.availability ??= {};
+      if (a.status === "unknown") delete m.availability[p.id];
+      else m.availability[p.id] = {status:a.status,note:(a.note ?? "").trim(),at:new Date(now).toISOString()};
+      msg = `Availability for ${p.name}, Test ${m.id}: ${availabilityLabels[a.status] || "Unconfirmed"}`;
+      break;
+    }
     case "lineup": {
       let t = team(),
         m = match();
@@ -1535,6 +1600,8 @@ export function apply(s, actor, a, now = Date.now()) {
         "Select four owned players: at least 2 batters and 1 bowler",
       );
       m.lineups[t] = [...a.ids];
+      m.lineupSubmittedAt ??= {};
+      m.lineupSubmittedAt[t] = new Date(now).toISOString();
       msg = late
         ? `Lineup for ${s.teams.find((x) => x.id === t).name} entered by administrator after the Test ${m.id} deadline`
         : `Lineup saved for Test ${m.id}`;
@@ -1628,6 +1695,7 @@ export function apply(s, actor, a, now = Date.now()) {
           );
         if (prev) {
           m.lineups[t.id] = [...prev];
+          if (m.lineupSubmittedAt) delete m.lineupSubmittedAt[t.id];
           carried.push(t.name);
         }
       }
@@ -2052,6 +2120,7 @@ export function visible(s, actor, now = Date.now()) {
       m.lineups = Object.fromEntries(
         Object.entries(m.lineups).filter(([id]) => Number(id) === actor.team),
       );
+      if (m.lineupSubmittedAt) m.lineupSubmittedAt = Object.fromEntries(Object.entries(m.lineupSubmittedAt).filter(([id])=>Number(id)===actor.team));
     }
     if (!permitted(s, actor, "scoring")) {
       delete m.review;
@@ -2061,7 +2130,7 @@ export function visible(s, actor, now = Date.now()) {
       delete m.unresolved;
       delete m.runoutCounts;
       delete m.runoutReviewed;
-      m.appearances = Object.fromEntries(s.players.map(p=>[p.id,appearanceStatus(m,p.id)]).filter(([,status])=>status!=="unknown"));
+      m.appearances = Object.fromEntries(s.players.map(p=>[p.id,appearanceStatus(m,p.id)]).filter(([id,status])=>status!=="unknown" || Object.hasOwn(m.appearanceOverrides||{},id)));
       delete m.appearanceOverrides;
     }
   }

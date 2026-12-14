@@ -68,3 +68,14 @@
 
 /* Live / official ladder */
 .ladder-toolbar{margin-bottom:12px;gap:10px}.ladder-switch{display:flex;gap:5px;flex-wrap:wrap}.ladder-switch button{padding:8px 12px}.ladder-note{font-size:12px;margin:12px 0 5px}.ladder-up{color:#176447;font-weight:700}.ladder-down{color:#a63c36;font-weight:700}.ladder-card .tablewrap{margin:0}.ladder-card td:first-child{font-weight:650}.ladder-card .teamdot{flex-shrink:0}
+
+/* Lineup: keep player names and both point columns aligned on narrow screens. */
+.lineup-points-header,.player.lineup-player{display:grid;grid-template-columns:25px minmax(0,1fr) minmax(64px,90px) minmax(64px,90px);gap:10px;align-items:center}
+.lineup-points-header{font-size:11px;font-weight:650;color:var(--muted);padding:5px 0 9px;border-bottom:1px solid var(--line)}
+.lineup-points-header>span:nth-child(n+3),.lineup-test-points,.lineup-series-points{text-align:right;font-variant-numeric:tabular-nums}
+.lineup-player-name{min-width:0;overflow-wrap:anywhere}.lineup-series-points{color:var(--green);font-size:16px}.lineup-points-note{font-size:12px;margin:10px 0}
+@media(max-width:600px){.lineup-points-header,.player.lineup-player{grid-template-columns:22px minmax(0,1fr) 54px 59px;gap:7px}.lineup-points-header{font-size:10px}.lineup-series-points{font-size:15px}}
+/* v0.2.26 lineup form: three scoring columns and compact evidence */
+.lineup-points-header,.player.lineup-player{grid-template-columns:25px minmax(0,1fr) minmax(60px,90px) minmax(60px,90px) minmax(60px,90px)}
+.lineup-last-points{text-align:right;font-variant-numeric:tabular-nums}.lineup-evidence{display:block;margin-top:4px}.lineup-evidence .chip{white-space:normal}.availability-date{display:block;color:var(--muted)}.lineup-deadline{font-variant-numeric:tabular-nums;font-weight:650;color:var(--green)}
+@media(max-width:600px){.lineup-points-header,.player.lineup-player{grid-template-columns:20px minmax(0,1fr) 43px 43px 46px;gap:5px}.lineup-points-header{font-size:10px}.lineup-evidence small{font-size:10px}.lineup-player-name strong{font-size:13px}}

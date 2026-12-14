@@ -6,6 +6,8 @@ import {
   countries,
   empty,
   score,
+  playerSeriesPoints,
+  previousTest, previousTestPoints, previousLineup, lastTestEvidence, availabilityLabels,
   order,
   squad,
   legal,
@@ -33,13 +35,13 @@ import {
   commissionerPermissions,
   draftTimer,
   draftTimerRemaining,
-} from "./engine.js?v=0.2.24";
+} from "./engine.js?v=0.2.26";
 import {
   defaultDraftFilters,
   draftPlayerRows,
-} from "./draft-filters.js?v=0.2.24";
-import { scoringWeightsView } from "./scoring-editor.js?v=0.2.24";
-import { renderLadder } from "./ladder-view.js?v=0.2.24";
+} from "./draft-filters.js?v=0.2.26";
+import { scoringWeightsView } from "./scoring-editor.js?v=0.2.26";
+import { renderLadder } from "./ladder-view.js?v=0.2.26";
 let ladderChoice = null;
 const $ = (id) => document.getElementById(id),
   e = (v) =>
@@ -389,10 +391,10 @@ function draftFilterControls() {
     <button type="button" class="secondary" id="draft-filter-reset">Reset filters</button>
   </div>`;
 }
-function lastTestNote(p) {
-  const status = lastTestStatus(s, p),
-    record = s.lastTestXI?.[p.country];
-  return `${chip(status === "played" ? "Played last Test" : status === "not-played" ? "Did not play last Test" : "Last Test unknown", status === "played" ? "good" : "")}${record ? ` <small>${e(record.date)} · ${e(record.match)}</small>` : ""}`;
+function lastTestNote(p, match = Infinity) {
+  const r = lastTestEvidence(s,p,match);
+  const labels = { played:"Played last Test", inferred:"Played last Test (inferred)", substitute:"Last Test: substitute only", "not-played":"Did not play last Test", unknown:"Last Test unconfirmed" };
+  return `${chip(labels[r.status] || labels.unknown, r.status === "played" ? "good" : r.status === "inferred" ? "warn" : "")}${r.match ? ` <small>${e(r.match)}${r.date ? ` · ${e(r.date)}` : ""}</small>` : ""}`;
 }
 const careerAvg = v => v == null ? "—" : v.toFixed(2);
 function careerNote(p, details = false) {
@@ -477,15 +479,46 @@ function draft() {
     ]),
   )}</div>${shortlistView()}<div class="card"><h2>Player pool</h2>${draftFilterControls()}${admin() && s.draft.status === "live" ? `<label class="check"><input type="checkbox" id="force-pick" ${force ? "checked" : ""}>Override lineup check (only if the draft is stuck)</label>` : ""}<div id="draft-results">${draftResults()}</div></div>`;
 }
+const melbourneDate = value => new Date(value).toLocaleString("en-AU", {timeZone:"Australia/Melbourne", dateStyle:"medium", timeStyle:"short"}) + " (Melbourne)";
+function selectionCountdown(x, now = draftNow()) {
+  if (x.status !== "pending") return "Selections locked";
+  if (!x.deadline) return "Deadline not configured";
+  const seconds = Math.max(0, Math.ceil((Date.parse(x.deadline)-now)/1000));
+  if (!seconds) return "Selection deadline passed";
+  const d=Math.floor(seconds/86400), h=Math.floor(seconds/3600)%24, min=Math.floor(seconds/60)%60, sec=seconds%60;
+  return `${d ? d+"d " : ""}${String(h).padStart(2,"0")}:${String(min).padStart(2,"0")}:${String(sec).padStart(2,"0")} remaining`;
+}
+function availabilityNote(x,p) {
+  const r=x.availability?.[p.id];
+  if (!r) return `<small class="muted">Availability unconfirmed</small>`;
+  return `${chip(availabilityLabels[r.status], ["injured","withdrawn","unavailable","doubtful"].includes(r.status) ? "warn" : r.status === "confirmed" ? "good" : "")} ${r.note ? `<small>${e(r.note)}</small>` : ""}<small class="availability-date"> Updated ${e(melbourneDate(r.at))}</small>`;
+}
 function lineup() {
-  let t = admin() ? teamId : actor.team,
-    x = m(),
-    ids = x.lineups[t] || [],
-    players = squad(s, t),
-    // administrators can still enter a lineup after the deadline until the Test opens
-    closed = locked(x) && !(admin() && x.status === "pending"),
-    late = locked(x) && x.status === "pending";
-  return `<h1>Team selection</h1><div class="row section">${matchSelect()}${teamSelect()}</div><div class="card"><h2>${name(t)}</h2><p class="muted">Select 4 players: at least 2 batters and 1 bowler. One flexible slot.</p><p>${chip(locked(x) ? "Locked" : "Open", locked(x) ? "warn" : "good")} ${x.deadline ? "Deadline: " + e(new Date(x.deadline).toLocaleString()) : "Deadline not configured"}</p><form data-form="lineup">${players.map((p) => `<label class="player check"><input type="checkbox" name="ids" value="${e(p.id)}" ${ids.includes(p.id) ? "checked" : ""} ${closed ? "disabled" : ""}><span style="flex:1"><strong>${e(p.name)}</strong>${loanNote(p.id)}<br><small>${e(p.country)} · ${e(p.role)}</small></span><span>${Object.hasOwn(x.stats, p.id) ? score(x.stats[p.id], s.weights) + " pts" : "—"}</span></label>`).join("") || '<p class="muted">Draft your squad first.</p>'}<p id="lineup-status">${ids.length}/4 selected · ${legal(s, ids) ? "Legal lineup" : "Select a legal lineup"}</p>${late ? `<p class="muted">${admin() ? "Deadline passed: as administrator you can still enter this lineup until the Test opens. If a team has no lineup, opening the Test reuses its previous one." : "Deadline passed. If you have no lineup, your previous Test lineup is reused; otherwise ask the administrator."}</p>` : ""}<button ${closed || s.draft.status !== "complete" ? "disabled" : ""}>Save lineup</button></form></div>`;
+  let t = admin() ? teamId : actor.team, x = m(), ids = x.lineups[t] || [],
+    players = squad(s,t), closed = locked(x,draftNow()) && !(admin() && x.status === "pending"),
+    late = locked(x,draftNow()) && x.status === "pending", prev = previousLineup(s,x.id,t),
+    editable = !closed && s.draft.status === "complete", prior=previousTest(s,x.id);
+  // A traded-away player must still be visible in their historical selected lineup.
+  if (x.status !== "pending") players = [...players, ...ids.filter(id=>!players.some(p=>p.id===id)).map(player).filter(Boolean)];
+  const pts=(v)=>v ?? "—", saved = ids.length ? (x.lineupSubmittedAt?.[t] ? `Saved ${melbourneDate(x.lineupSubmittedAt[t])}` : "Lineup recorded · submission time not available") : "No lineup submitted";
+  return `<h1>Team selection</h1><div class="row section">${matchSelect()}${teamSelect()}</div><div class="card"><h2>${name(t)}</h2><p class="muted">Select 4 players: at least 2 batters and 1 bowler. One flexible slot.</p><p>${chip(locked(x,draftNow()) ? "Locked" : "Open", locked(x,draftNow()) ? "warn" : "good")} ${x.deadline ? "Deadline: " + e(melbourneDate(x.deadline)) : "Deadline not configured"}</p><p class="lineup-deadline" id="lineup-deadline" role="timer">${e(selectionCountdown(x))}</p><p id="lineup-saved">${chip(saved, ids.length ? "good" : "warn")}</p>${prev.match && editable ? `<div class="row section"><button type="button" class="secondary" id="previous-lineup" ${prev.valid ? "" : "disabled"}>Use previous Test lineup</button><small>${prev.valid ? `From ${e(prev.match.name)} · review and save to submit` : "Previous lineup no longer eligible or complete; select manually."}</small></div>` : ""}<form data-form="lineup">${players.length ? `<div class="lineup-points-header" aria-hidden="true"><span></span><span>Player</span><span>Test points</span><span title="${e(prior?.name || "No previous finalised Test")}">Last Test</span><span>Series total</span></div>` : ""}${players.map(p=>`<label class="player check lineup-player"><input type="checkbox" name="ids" value="${e(p.id)}" ${ids.includes(p.id)?"checked":""} ${editable?"":"disabled"}><span class="lineup-player-name"><strong>${e(p.name)}</strong>${loanNote(p.id)}<br><small>${e(p.country)} · ${e(p.role)}</small><span class="lineup-evidence">${lastTestNote(p,x.id)}</span><span class="lineup-evidence">${availabilityNote(x,p)}</span></span><span class="lineup-test-points">${pts(Object.hasOwn(x.stats,p.id) && x.status!=="pending" ? score(x.stats[p.id],s.weights):null)}</span><span class="lineup-last-points">${pts(previousTestPoints(s,x.id,p.id))}</span><strong class="lineup-series-points">${pts(playerSeriesPoints(s,p.id))}</strong></label>`).join("") || '<p class="muted">Draft your squad first.</p>'}<p class="muted lineup-points-note">Last Test points are from the previous finalised series Test${prior ? ` (${e(prior.name)})` : ""}. Series totals include all published individual scores, including bench points. A dash means no recorded score. Availability is advisory and manually updated.</p><p id="lineup-status">${ids.length}/4 selected · ${legal(s,ids)?"Legal lineup":"Select a legal lineup"}</p>${late ? `<p class="muted">${admin()?"Deadline passed: as administrator you can still enter this lineup until the Test opens.":"Deadline passed. Ask the administrator if a change is needed."} If a team has no lineup, opening the Test may reuse its previous eligible lineup.</p>` : ""}<button id="save-lineup" ${editable?"":"disabled"}>Save lineup</button></form></div>`;
+}
+function tickLineupDeadline() {
+  const el=$("lineup-deadline"); if (!el || !s) return;
+  const x=m(); el.textContent=selectionCountdown(x);
+  if (locked(x,draftNow()) && !(admin() && x.status === "pending")) {
+    document.querySelectorAll('form[data-form="lineup"] input, #save-lineup, #previous-lineup').forEach(el=>el.disabled=true);
+  }
+}
+function lineupDirty() {
+  const f=document.querySelector('form[data-form="lineup"]'); if (!f || !s) return false;
+  const ids=[...f.querySelectorAll('input[name="ids"]:checked')].map(el=>el.value).sort();
+  return JSON.stringify(ids)!==JSON.stringify([...(m().lineups[admin()?teamId:actor.team] || [])].sort());
+}
+function refreshLineupStatus() {
+  const ids=[...document.querySelectorAll('form[data-form="lineup"] input[name="ids"]:checked')].map(el=>el.value);
+  if ($("lineup-status")) $("lineup-status").textContent=ids.length+"/4 selected · "+(legal(s,ids)?"Legal lineup":"Not yet legal")+(lineupDirty()?" · Unsaved changes":"");
+  if ($("lineup-saved")) $("lineup-saved").classList.toggle("muted",lineupDirty());
 }
 const names = (ids) => ids.map((id) => e(player(id)?.name || id)).join(", ");
 const loanNote = (id) => {
@@ -994,11 +1027,19 @@ function previewCareer() {
 }
 function lastTestAdminView() {
   const records = Object.values(s.lastTestXI || {});
-  return `<div class="card"><h2>Latest Test appearances</h2><p class="muted">Import the actual XI for each country's latest completed Test. This updates the draft badges only, not player records, ownership or scores. Players outside that XI are marked Did not play. Countries with no record are Unknown. Review the scorecard before saving.</p>${records.map((r) => `<p><strong>${e(countries[r.country])}</strong> · ${e(r.date)} · ${e(r.match)} · <a href="${e(r.source)}" target="_blank" rel="noopener noreferrer">Scorecard source</a></p>`).join("")}${form("lastTestXI", `<label>XI data file<input id="last-test-file" type="file" accept=".json,application/json"></label><label>XI records (JSON)<textarea name="records" id="last-test-json" rows="7" placeholder='[{"country":"AUS","date":"2026-10-27","match":"vs South Africa, Cape Town","source":"https://...","xi":["...11 actual names..."]}]' required></textarea></label>`, "Save latest Test XIs")}</div>`;
+  return `<div class="card"><h2>Latest Test appearances</h2><p class="muted">Import the actual XI for each country's latest completed Test. This updates previous-Test evidence for selection and draft views, not ownership or scores. A more recent finalised series Test takes precedence; unknown series appearances remain unconfirmed. Review the scorecard before saving.</p>${records.map((r) => `<p><strong>${e(countries[r.country])}</strong> · ${e(r.date)} · ${e(r.match)} · <a href="${e(r.source)}" target="_blank" rel="noopener noreferrer">Scorecard source</a></p>`).join("")}${form("lastTestXI", `<label>XI data file<input id="last-test-file" type="file" accept=".json,application/json"></label><label>XI records (JSON)<textarea name="records" id="last-test-json" rows="7" placeholder='[{"country":"AUS","date":"2026-10-27","match":"vs South Africa, Cape Town","source":"https://...","xi":["...11 actual names..."]}]' required></textarea></label>`, "Save latest Test XIs")}</div>`;
 }
 function editPlayerView(p) {
   const setup = s.draft.status === "setup";
   return `<details><summary>Edit player</summary>${form("editPlayer", `<input type="hidden" name="player" value="${e(p.id)}"><div class="formgrid">${field("Display name", inp("name",p.name,"text",'required maxlength="100"'))}${setup ? field("Country", `<select name="country">${opts(Object.entries(countries),p.country)}</select>`) + field("Speciality", `<select name="role">${opts(Object.keys(roles).map(r=>[r,r]),p.role)}</select>`) : '<p class="muted">Country and speciality are locked after drafting.</p>'}${field("Provider player ID",inp("apiId",p.apiId || "","text",'maxlength="100"'))}${field("Alternative provider names (one per line)", `<textarea name="aliases" rows="3">${e((p.aliases || []).join("\n"))}</textarea>`)}</div><p class="muted">Keeps ownership, selections and published scores. Saving discards pending reviews; fetch again when quota permits.</p>`,"Save player details")}</details>`;
+}
+let availabilityMatch = 0, availabilityPlayer = "";
+function availabilityAdminView() {
+  const pending=s.matches.filter(x=>x.status==="pending");
+  if (!pending.some(x=>x.id===availabilityMatch)) availabilityMatch=pending[0]?.id;
+  if (!s.players.some(p=>p.id===availabilityPlayer)) availabilityPlayer=s.players[0]?.id;
+  const x=pending.find(x=>x.id===availabilityMatch), r=x?.availability?.[availabilityPlayer];
+  return `<div class="card"><h2>Upcoming Test availability</h2><p class="muted">Set advisory status per Test. Only use confirmed XI after the toss or an official confirmation. Clear old information with Unconfirmed; no effect on eligibility or scores.</p>${x && availabilityPlayer ? form("availability",`<div class="formgrid">${field("Test",`<select id="availability-match">${opts(pending.map(m=>[m.id,m.name]),x.id)}</select>`)}${field("Player",`<select id="availability-player">${opts(s.players.map(p=>[p.id,p.name]),availabilityPlayer)}</select>`)}${field("Status",`<select name="availabilityStatus">${opts([["unknown","Unconfirmed"],...Object.entries(availabilityLabels)],r?.status||"unknown")}</select>`)}${field("Note / source (optional)",inp("availabilityNote",r?.note||"","text",'maxlength="240"'))}</div>`,"Save availability")+`<div class="section">${Object.entries(x.availability||{}).map(([id,r])=>`<p><strong>${e(player(id)?.name||id)}</strong> · ${e(availabilityLabels[r.status])} ${e(r.note)}</p>`).join("")||'<p class="muted">No availability records for this Test yet.</p>'}</div>` : '<p class="muted">No pending Tests or players.</p>'}</div>`;
 }
 function playerAdminView() {
   return `<div class="card"><h2>Player pool (${s.players.length})</h2>${form(
@@ -1052,12 +1093,12 @@ function adminView() {
       "Save series settings",
     ),
     s.draft.status === "setup",
-  )}</div>${teamNamesView()}${seriesImportView()}${playerAdminView()}${lastTestAdminView()}${careerAdminView()}<div class="card"><h2>Test configuration</h2>${matchSelect()}${form("match", `<div class="formgrid section">${field("Test / venue name", inp("name", m().name, "text", "required"))}${field("Start date (Melbourne)", inp("start", m().start, "date"))}${field("End date (Melbourne)", inp("end", m().end, "date"))}${field("Selection deadline (your device time)", inp("deadline", m().deadline ? new Date(Date.parse(m().deadline) - new Date(m().deadline).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "", "datetime-local"))}${field("CricAPI match ID", inp("apiId", m().apiId))}${field("Update times for this Test (optional, e.g. 17:00, 21:30)", inp("slots", (m().slots || []).join(", "), "text", 'placeholder="Blank = default schedule"'))}<label class="check"><input type="checkbox" name="auto" ${m().auto ? "checked" : ""}>Enable scheduled fetches</label></div>`, "Save Test")}</div><div class="card"><h2>Update schedule</h2><p>Default for every Test: two daily fetches, with an optional third. Times are Melbourne local time. A Test can override these (for example Perth, where play finishes around 20:30 Melbourne time); make sure one update falls after stumps.</p>${form("slots", `<div class="formgrid">${[0, 1, 2].map((i) => field("Update " + (i + 1) + (i === 2 ? " (optional)" : ""), inp("slot" + i, s.slots[i] || "", "time", i < 2 ? "required" : ""))).join("")}</div>`, "Save update schedule")}</div><div class="card" id="scoring-weights">${scoringWeightsView(s)}</div>${demo ? "" : backupView()}`;
+  )}</div>${teamNamesView()}${seriesImportView()}${playerAdminView()}${availabilityAdminView()}${lastTestAdminView()}${careerAdminView()}<div class="card"><h2>Test configuration</h2>${matchSelect()}${form("match", `<div class="formgrid section">${field("Test / venue name", inp("name", m().name, "text", "required"))}${field("Start date (Melbourne)", inp("start", m().start, "date"))}${field("End date (Melbourne)", inp("end", m().end, "date"))}${field("Selection deadline (your device time)", inp("deadline", m().deadline ? new Date(Date.parse(m().deadline) - new Date(m().deadline).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "", "datetime-local"))}${field("CricAPI match ID", inp("apiId", m().apiId))}${field("Update times for this Test (optional, e.g. 17:00, 21:30)", inp("slots", (m().slots || []).join(", "), "text", 'placeholder="Blank = default schedule"'))}<label class="check"><input type="checkbox" name="auto" ${m().auto ? "checked" : ""}>Enable scheduled fetches</label></div>`, "Save Test")}</div><div class="card"><h2>Update schedule</h2><p>Default for every Test: two daily fetches, with an optional third. Times are Melbourne local time. A Test can override these (for example Perth, where play finishes around 20:30 Melbourne time); make sure one update falls after stumps.</p>${form("slots", `<div class="formgrid">${[0, 1, 2].map((i) => field("Update " + (i + 1) + (i === 2 ? " (optional)" : ""), inp("slot" + i, s.slots[i] || "", "time", i < 2 ? "required" : ""))).join("")}</div>`, "Save update schedule")}</div><div class="card" id="scoring-weights">${scoringWeightsView(s)}</div>${demo ? "" : backupView()}`;
 }
 function commissionerView() {
   const x = m();
   const localDeadline = x.deadline ? new Date(Date.parse(x.deadline) - new Date(x.deadline).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "";
-  return `<h1>Commissioner</h1><div class="card"><h2>Your privileges</h2><p class="muted">You still manage only your own fantasy team. Other managers' private shortlists, selections and trade offers remain private.</p>${actor.permissions.map(p => `<p>${e(commissionerPermissions[p])}</p>`).join("")}<div class="row">${can("draft") ? '<button data-tab="Draft">Draft management</button>' : ""}${can("tests") || can("scoring") ? '<button data-tab="Scoring">Scoring centre</button>' : ""}</div></div>${can("players") ? playerAdminView() + lastTestAdminView() + careerAdminView() : ""}${can("deadlines") ? `<div class="card"><h2>Selection deadlines</h2>${matchSelect()}<p class="muted">Only future deadlines on pending Tests can be changed. The administrator must handle deadlines that have already passed.</p>${enableIf(form("deadline", field("Deadline (your device time)", inp("deadline", localDeadline, "datetime-local", "required")), "Save deadline"), x.status === "pending" && !locked(x))}</div>` : ""}${can("backup") ? `<div class="card"><h2>Competition backup</h2><p class="muted">Download is only available when it will not expose another manager's confidential selections or trades. The administrator can always download a full backup.</p><button type="button" id="backup-download" class="secondary">Download backup</button></div>` : ""}${activityView()}`;
+  return `<h1>Commissioner</h1><div class="card"><h2>Your privileges</h2><p class="muted">You still manage only your own fantasy team. Other managers' private shortlists, selections and trade offers remain private.</p>${actor.permissions.map(p => `<p>${e(commissionerPermissions[p])}</p>`).join("")}<div class="row">${can("draft") ? '<button data-tab="Draft">Draft management</button>' : ""}${can("tests") || can("scoring") ? '<button data-tab="Scoring">Scoring centre</button>' : ""}</div></div>${can("players") ? playerAdminView() + availabilityAdminView() + lastTestAdminView() + careerAdminView() : ""}${can("deadlines") ? `<div class="card"><h2>Selection deadlines</h2>${matchSelect()}<p class="muted">Only future deadlines on pending Tests can be changed. The administrator must handle deadlines that have already passed.</p>${enableIf(form("deadline", field("Deadline (your device time)", inp("deadline", localDeadline, "datetime-local", "required")), "Save deadline"), x.status === "pending" && !locked(x))}</div>` : ""}${can("backup") ? `<div class="card"><h2>Competition backup</h2><p class="muted">Download is only available when it will not expose another manager's confidential selections or trades. The administrator can always download a full backup.</p><button type="button" id="backup-download" class="secondary">Download backup</button></div>` : ""}${activityView()}`;
 }
 function backupView() {
   return `<div class="card"><h2>Backup and restore</h2><p class="muted">Download a copy after the draft and after each Test. Manager passwords are not included and are not affected by a restore.</p><div class="row"><button type="button" id="backup-download" class="secondary">Download backup</button></div><label>Restore from backup file<input type="file" id="backup-file" accept=".json,application/json"></label><p class="muted">Restoring replaces the whole competition (draft, lineups, scores) with the file's contents.</p></div>`;
@@ -1158,6 +1199,12 @@ function render() {
 document.addEventListener("click", (ev) => {
   let b = ev.target.closest("button");
   if (!b) return;
+  if (b.id === "previous-lineup") {
+    const prev=previousLineup(s,matchId,admin()?teamId:actor.team);
+    if (!prev.valid || (locked(m(),draftNow()) && !admin())) return;
+    document.querySelectorAll('form[data-form="lineup"] input[name="ids"]').forEach(el=>el.checked=prev.ids.includes(el.value));
+    refreshLineupStatus(); return;
+  }
   if (b.dataset.ladderMode) { ladderChoice = b.dataset.ladderMode; render(); document.querySelector(`[data-ladder-mode="${ladderChoice}"]`)?.focus(); return; }
   if (b.id === "use-manager-names") {
     const f = b.parentElement.querySelector('form[data-form="teamNames"]');
@@ -1318,6 +1365,10 @@ document.addEventListener("click", (ev) => {
 });
 document.addEventListener("change", (ev) => {
   let el = ev.target;
+  if (el.id === "availability-match" || el.id === "availability-player") {
+    if (el.id === "availability-match") availabilityMatch=Number(el.value); else availabilityPlayer=el.value;
+    render(); return;
+  }
   if (el.dataset.reviewChoice) { refreshReviewChoices(); return; }
   if (el.dataset.draftFilter) {
     draftFilters[el.dataset.draftFilter] = el.value;
@@ -1415,15 +1466,7 @@ document.addEventListener("change", (ev) => {
     scorePlayer = el.value;
     render();
   }
-  if (el.name === "ids") {
-    let ids = [...document.querySelectorAll("input[name=ids]:checked")].map(
-      (x) => x.value,
-    );
-    $("lineup-status").textContent =
-      ids.length +
-      "/4 selected · " +
-      (legal(s, ids) ? "Legal lineup" : "Not yet legal");
-  }
+  if (el.name === "ids") refreshLineupStatus();
 });
 document.addEventListener("input", (ev) => {
   let el = ev.target;
@@ -1626,6 +1669,9 @@ document.addEventListener("submit", async (ev) => {
           slots: [0, 1, 2].map((i) => get("slot" + i)).filter(Boolean),
         };
         break;
+      case "availability":
+        a={type:"playerAvailability",match:availabilityMatch,player:availabilityPlayer,status:get("availabilityStatus"),note:get("availabilityNote")};
+        break;
       case "lineup":
         a = {
           type: "lineup",
@@ -1694,6 +1740,7 @@ else login();
 let lastPoll = 0;
 async function poll(force = false) {
   if (!s || demo || document.hidden || tab === "Admin") return;
+  if (tab === "My team" && lineupDirty()) return; // preserve unsaved picks until saved or abandoned
   const privilegeTab = ["Commissioner", "Scoring"].includes(tab) && !admin();
   if (document.activeElement?.tagName === "INPUT" && tab !== "Draft" && !force && !privilegeTab)
     return;
@@ -1710,6 +1757,7 @@ async function poll(force = false) {
   lastPoll = Date.now();
   try {
     let j = await api("state");
+    if (tab === "My team" && lineupDirty()) return;
     if (j.version !== version) {
       const changedPermissions = JSON.stringify(actor?.permissions || []) !== JSON.stringify(j.actor.permissions || []);
       if (privilegeTab && !changedPermissions) return;
@@ -1731,6 +1779,7 @@ async function poll(force = false) {
 }
 setInterval(poll, 5000);
 setInterval(tickDraftTimer, 250);
+setInterval(tickLineupDeadline, 1000);
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) poll(true);
 });
