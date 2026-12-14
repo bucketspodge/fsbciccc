@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {initial,empty,squad,visible} from '../src/engine.mjs';
+import {tradePlayerRows,freeAgentRows} from '../public/player-scores.js';
+const fixture=()=>{const s=initial();s.players=['a','b','c','d','e'].map(id=>({id,name:id,country:'AUS',role:'Bowler'}));s.owner={a:1,b:1,c:2,d:2};s.draft.status='complete';const [m,n]=s.matches;m.status='final';m.stats={a:empty(),b:empty(),c:empty(),e:empty()};m.stats.a[0]=38;m.stats.c[0]=90;m.stats.e[0]=14;m.lineups={1:['b'],2:['c']};n.stats={a:[999],d:[999]};m.review={stats:{a:[999]}};return s;};
+const vals=rows=>rows.map(r=>[r.player.id,r.last,r.series]);
+test('trade comparison uses published individual points on both squads, including bench, zero and missing values',()=>{const s=fixture(),v=visible(s,{role:'manager',team:1});assert.deepEqual(vals(tradePlayerRows(v,squad(v,1),v.matches[1])),[['a',38,38],['b',0,0]]);assert.deepEqual(vals(tradePlayerRows(v,squad(v,2),v.matches[1])),[['c',90,90],['d',null,null]]);assert.deepEqual(vals(freeAgentRows(v,v.matches[1])),[['e',14,14]]);});
+test('trade series totals follow committed live scores but previous Test stays finalised; ownership change preserves individual totals',()=>{const s=fixture();s.matches[1].status='live';s.matches[1].stats={a:empty(),d:empty()};s.matches[1].stats.a[0]=12;s.owner.a=2;assert.deepEqual(vals(tradePlayerRows(s,squad(s,2),s.matches[1])),[['a',38,50],['c',90,90],['d',null,0]]);});
+test('trade form retains give/get checkboxes and both scoring columns on each side',()=>{const a=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');assert.match(a,/tradePlayerRows\(s,list,next\)/);assert.match(a,/pick\(releasable, "give"\)/);assert.match(a,/pick\(theirs, "get"\)/);assert.match(a,/name="\$\{field\}" value="\$\{e\(p.id\)\}"/);assert.match(a,/trade-last-points/);assert.match(a,/trade-series-points/);});

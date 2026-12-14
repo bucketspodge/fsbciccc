@@ -35,14 +35,14 @@ import {
   commissionerPermissions,
   draftTimer,
   draftTimerRemaining,
-} from "./engine.js?v=0.2.28";
+} from "./engine.js?v=0.2.29";
 import {
   defaultDraftFilters,
   draftPlayerRows,
-} from "./draft-filters.js?v=0.2.28";
-import { scoringWeightsView } from "./scoring-editor.js?v=0.2.28";
-import { renderLadder } from "./ladder-view.js?v=0.2.28";
-import { publishedPlayerRows, freeAgentRows } from "./player-scores.js?v=0.2.28";
+} from "./draft-filters.js?v=0.2.29";
+import { scoringWeightsView } from "./scoring-editor.js?v=0.2.29";
+import { renderLadder } from "./ladder-view.js?v=0.2.29";
+import { publishedPlayerRows, freeAgentRows, tradePlayerRows } from "./player-scores.js?v=0.2.29";
 let ladderChoice = null;
 const $ = (id) => document.getElementById(id),
   e = (v) =>
@@ -572,13 +572,11 @@ function tradesView() {
     .filter((tr) => ["accepted", "returned", "reversed"].includes(tr.status))
     .slice()
     .reverse();
-  const pick = (list, field) =>
-    list
-      .map(
-        (p) =>
-          `<label class="player check"><input type="checkbox" name="${field}" value="${e(p.id)}"><span>${e(p.name)}<br><small>${e(p.role)}</small></span></label>`,
-      )
-      .join("") || '<p class="muted">No tradeable players.</p>';
+  const prior = previousTest(s,next?.id ?? Infinity);
+  const pick = (list, field) => list.length
+    ? `<div class="trade-points-header" aria-hidden="true"><span></span><span>Player</span><span>Last Test</span><span>Series</span></div>${tradePlayerRows(s,list,next).map(({player:p,last,series})=>
+        `<label class="player check trade-player"><input type="checkbox" name="${field}" value="${e(p.id)}"><span class="trade-player-name"><strong>${e(p.name)}</strong><br><small>${e(p.country)} · ${e(p.role)}</small></span><span class="trade-last-points" aria-label="Last Test points: ${last ?? 'not recorded'}">${last ?? '—'}</span><strong class="trade-series-points" aria-label="Series points: ${series ?? 'not recorded'}">${series ?? '—'}</strong></label>`).join("")}`
+    : '<p class="muted">No tradeable players.</p>';
   return `${head}<div class="row section">${teamSelect()}${chip(w.open ? "Open" : "Closed", w.open ? "good" : "warn")}</div><p class="muted">${e(w.reason)}. Swaps and trades close at each Test's selection deadline and reopen when that Test is finalised. Points always stay with the team that selected the player for that Test.</p><div class="card"><h2>Trade offers${shown.length ? ` (${shown.length})` : ""}</h2>${shown.map(offer).join("") || '<p class="muted">No open offers.</p>'}</div><div class="card"><h2>Swap with an undrafted player</h2>${
     free.length && releasable.length
       ? enableIf(
@@ -587,7 +585,7 @@ function tradesView() {
             `<div class="formgrid">${field(
               "Release",
               `<select name="drop">${opts(
-                releasable.map((p) => [p.id, `${p.name} · ${p.role}`]),
+                releasable.map((p) => [p.id, `${p.name} · ${p.role} · ${playerSeriesPoints(s,p.id) ?? "—"} series pts`]),
                 "",
               )}</select>`,
             )}${field(
@@ -608,7 +606,7 @@ function tradesView() {
   )}</select></label>${enableIf(
     form(
       "trade",
-      `<div class="grid wide"><div><h3>${e(team(t).name)} gives</h3>${pick(releasable, "give")}</div><div><h3>${e(team(tradeWith).name)} gives</h3>${pick(theirs, "get")}</div></div><label class="check"><input type="checkbox" name="loan">One Test only: players go back after ${e(next?.name || "the next Test")} is finalised</label>${field(
+      `<p class="muted trade-points-note">Last Test: ${e(prior?.name || "No finalised Test yet")}. Series points include all published individual scores, even when benched. A dash means no recorded score.</p><div class="grid wide trade-squads"><div><h3>${name(t)} gives</h3>${pick(releasable, "give")}</div><div><h3>${name(tradeWith)} gives</h3>${pick(theirs, "get")}</div></div><label class="check"><input type="checkbox" name="loan">One Test only: players go back after ${e(next?.name || "the next Test")} is finalised</label>${field(
         "Offer expires",
         `<select name="expiry">${opts(
           [

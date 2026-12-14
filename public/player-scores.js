@@ -1,4 +1,4 @@
-import { appearanceStatus, freeAgents, playerSeriesPoints, previousTestPoints, score } from './engine.js?v=0.2.28';
+import { appearanceStatus, freeAgents, playerSeriesPoints, previousTestPoints, score } from './engine.js?v=0.2.29';
 const published = m => ['live','final'].includes(m.status);
 const ranked = (rows,key) => rows.sort((a,b)=>(b[key] ?? -1)-(a[key] ?? -1)||a.player.name.localeCompare(b.player.name));
 // Only committed records from an opened Test. No review or private lineup data.
@@ -9,8 +9,12 @@ export function publishedPlayerRows(s,m) {
     series:playerSeriesPoints(s,player.id), appearance:appearanceStatus(m,player.id)
   })), 'points');
 }
+// Both owned trade candidates and free agents use the same published individual totals.
+export function tradePlayerRows(s, players, next) {
+  return players.map(player=>({player,series:playerSeriesPoints(s,player.id),
+    last:previousTestPoints(s,next?.id ?? Infinity,player.id)}));
+}
 // The current free-agent pool includes players released in a previous swap.
 export function freeAgentRows(s,next) {
-  return ranked(freeAgents(s).map(player=>({player,series:playerSeriesPoints(s,player.id),
-    last:previousTestPoints(s,next?.id ?? Infinity,player.id)})), 'series');
+  return ranked(tradePlayerRows(s,freeAgents(s),next), 'series');
 }

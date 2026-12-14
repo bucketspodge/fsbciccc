@@ -82,3 +82,11 @@
 
 /* Player scores: keep team labels and Test selection status together. */
 .score-team-cell{min-width:132px;max-width:240px;white-space:normal;overflow-wrap:anywhere;line-height:1.4}.score-team-cell small{display:block;margin-top:3px;font-size:11px}.score-team-cell .teamdot,.score-team-cell .public-team-dot{flex-shrink:0}
+
+/* Trade comparison: keep names next to checkboxes and both teams' point columns aligned. */
+.trade-squads.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-bottom:12px}.trade-squads>div{min-width:0}
+.trade-points-header,.player.trade-player{display:grid;grid-template-columns:24px minmax(0,1fr) minmax(46px,66px) minmax(46px,66px);align-items:center;gap:8px}
+.trade-points-header{padding:5px 0 8px;font-size:11px;font-weight:650;color:var(--muted);border-bottom:1px solid var(--line)}
+.trade-points-header>span:nth-child(n+3),.trade-last-points,.trade-series-points{text-align:right;font-variant-numeric:tabular-nums}.trade-player-name{min-width:0;overflow-wrap:anywhere}.trade-last-points{font-weight:400}.trade-series-points{font-size:15px;color:var(--green)}.trade-points-note{font-size:12px}.trade-player input{margin:0}
+@media(max-width:760px){.trade-squads.grid{grid-template-columns:minmax(0,1fr);gap:16px}}
+@media(max-width:400px){.trade-points-header,.player.trade-player{grid-template-columns:20px minmax(0,1fr) 44px 46px;gap:5px}.trade-points-header{font-size:10px}}
