@@ -7,6 +7,7 @@ import {
   empty,
   score,
   playerSeriesPoints,
+  currentFantasyTeam, fantasySelection,
   previousTest, previousTestPoints, previousLineup, lastTestEvidence, availabilityLabels,
   order,
   squad,
@@ -26,7 +27,6 @@ import {
   RUNOUT_FIELDS,
   statName,
   tradingStatus,
-  freeAgents,
   activeLoan,
   nextTest,
   lastTestStatus,
@@ -35,13 +35,14 @@ import {
   commissionerPermissions,
   draftTimer,
   draftTimerRemaining,
-} from "./engine.js?v=0.2.26";
+} from "./engine.js?v=0.2.27";
 import {
   defaultDraftFilters,
   draftPlayerRows,
-} from "./draft-filters.js?v=0.2.26";
-import { scoringWeightsView } from "./scoring-editor.js?v=0.2.26";
-import { renderLadder } from "./ladder-view.js?v=0.2.26";
+} from "./draft-filters.js?v=0.2.27";
+import { scoringWeightsView } from "./scoring-editor.js?v=0.2.27";
+import { renderLadder } from "./ladder-view.js?v=0.2.27";
+import { publishedPlayerRows, freeAgentRows } from "./player-scores.js?v=0.2.27";
 let ladderChoice = null;
 const $ = (id) => document.getElementById(id),
   e = (v) =>
@@ -544,7 +545,8 @@ function tradesView() {
     others = s.teams.filter((x) => x.id !== t);
   if (!others.some((x) => x.id === tradeWith)) tradeWith = others[0].id;
   let theirs = squad(s, tradeWith).filter((p) => !activeLoan(s, p.id)),
-    free = freeAgents(s),
+    freeRows = freeAgentRows(s, nextTest(s)),
+    free = freeRows.map(r=>r.player),
     next = nextTest(s),
     trades = s.trades || [],
     open = trades.filter((tr) => tr.status === "proposed"),
@@ -591,7 +593,7 @@ function tradesView() {
             )}${field(
               "Sign",
               `<select name="add">${opts(
-                free.map((p) => [p.id, `${p.name} · ${p.country} · ${p.role}`]),
+                free.map((p) => [p.id, `${p.name} · ${p.country} · ${p.role} · ${playerSeriesPoints(s,p.id) ?? "—"} series pts`]),
                 "",
               )}</select>`,
             )}</div>`,
@@ -600,7 +602,7 @@ function tradesView() {
           w.open,
         )
       : '<p class="muted">No undrafted players available.</p>'
-  }</div><div class="card"><h2>${admin() ? "Propose or record a trade" : "Propose a trade"}</h2><label>Trade with<select id="trade-with">${opts(
+  }</div><div class="card"><h2>Available free agents (${freeRows.length})</h2><p class="muted">Currently unowned players, including released players. Ranked by published individual series points. Last Test refers to the latest finalised Test; a dash means no recorded score.</p>${freeRows.length ? table(["Player","Country","Speciality","Last Test","Series points"],freeRows.map(({player:p,last,series})=>[e(p.name),e(p.country),e(p.role),last??"—",`<strong>${series??"—"}</strong>`])) : '<p class="muted">No available free agents.</p>'}</div><div class="card"><h2>${admin() ? "Propose or record a trade" : "Propose a trade"}</h2><label>Trade with<select id="trade-with">${opts(
     others.map((x) => [x.id, x.name]),
     tradeWith,
   )}</select></label>${enableIf(
@@ -669,6 +671,23 @@ function tradesView() {
 function ladderView() {
   return renderLadder(ladderSnapshot(s), ladderChoice, name, table);
 }
+function scoreTeamCell(p, x) {
+  const owner = currentFantasyTeam(s,p.id), selection = fantasySelection(s,x,p.id);
+  const ownership = owner === null ? '<span class="muted">Free agent</span>' : name(owner);
+  const detail = selection.status === "selected" ? `Selected${selection.team !== owner ? ` for ${name(selection.team)}` : ""}` : selection.status === "not-selected" ? "Not selected this Test" : "Selection not released";
+  return `<div class="score-team-cell">${ownership}<small>${detail}</small></div>`;
+}
+function playerScoresCard(x, showSource = false) {
+  const rows = publishedPlayerRows(s,x);
+  return `<div class="card"><h2>Player scores</h2><p class="muted">Published points only. Fantasy team shows current ownership; selection status refers to this Test. Series totals include all individual scores, including bench points.</p>${rows.length ? table(
+    ["Player", "Current fantasy team", "Test points", "Series points", "Appearance", ...(showSource ? ["Source"] : [])],
+    rows.map(({player:p,points,series,appearance})=>[e(p.name),scoreTeamCell(p,x),points??"—",series??"—",e(appearanceLabels[appearance]), ...(showSource ? [x.overrides?.[p.id] ? overrideFields(x.overrides[p.id]).length===14 ? "Manual" : "API + manual" : "API"] : [])])
+  ) : '<p class="muted">No published player records for this Test yet.</p>'}</div>`;
+}
+function playerScoresView() {
+  const x=m();
+  return `<h1>Player scores</h1><div class="row section">${matchSelect()}${chip(x.status)}</div>${playerScoresCard(x,can("scoring"))}`;
+}
 function scoring() {
   let x = m(),
     p = player(scorePlayer) || s.players[0],
@@ -682,25 +701,7 @@ function scoring() {
           p.id,
         )}</select><p>${chip(x.overrides[p.id] ? `Manual override: ${overrideFields(x.overrides[p.id]).length} of 14 fields` : "Not manually overridden")} ${x.overrides[p.id] ? btn("Remove override", { type: "clearOverride", match: x.id, player: p.id }, "secondary", x.status === "final") : ""}</p><p>Official Test appearance: ${chip(appearanceLabels[appearanceStatus(x,p.id)])}</p>${form("appearance", `<label>Appearance confirmation<select name="appearance">${opts([["auto","Use scorecard evidence"],["unknown","Unconfirmed"],["played","Confirmed played (XI / official replacement)"],["substitute","Substitute fielder only"],["not-played","Did not play"]],x.appearanceOverrides?.[p.id] ?? "auto")}</select></label>`, "Save appearance status")}<p class="muted">Fielding points count independently of official appearances. Confirm zero-point XI members manually. Inferred appearances are provisional.</p><form data-form="stats"><div class="scoregrid"><small>Statistic</small><small>1st inn.</small><small>2nd inn.</small>${labels.map((l, i) => `<span>${e(l)} <small>× ${s.weights[i]}</small></span>${inp("v" + i, vals[i], "number", 'min="0" max="2000" required')}${inp("v" + (i + 7), vals[i + 7], "number", 'min="0" max="2000" required')}`).join("")}</div><p>Fantasy points: <strong id="score-total">${score(vals, s.weights)}</strong></p><button ${x.status === "final" ? "disabled" : ""}>Save manual statistics</button></form>`
       : "<p>Add players first.</p>"
-  }</div><div class="card"><h2>Player scores</h2>${table(
-    ["Player", "Points", "Appearance", "Source"],
-    s.players
-      .filter((p) => Object.hasOwn(x.stats, p.id) || appearanceStatus(x,p.id)!=="unknown")
-      .sort(
-        (a, b) =>
-          score(x.stats[b.id], s.weights) - score(x.stats[a.id], s.weights),
-      )
-      .map((p) => [
-        e(p.name),
-        Object.hasOwn(x.stats,p.id) ? score(x.stats[p.id], s.weights) : "—",
-        e(appearanceLabels[appearanceStatus(x,p.id)]),
-        x.overrides[p.id]
-          ? overrideFields(x.overrides[p.id]).length === 14
-            ? "Manual"
-            : "API + manual"
-          : "API",
-      ]),
-  )}</div>` : ""}`;
+  }</div>` : ""}${playerScoresCard(x,can("scoring"))}`;
 }
 function unresolvedView(x) {
   let list = Object.entries(x.unresolved || {});
@@ -1167,6 +1168,7 @@ function render() {
     "Draft",
     "My team",
     "Trades",
+    "Player scores",
     "Ladder",
     "Archive",
     ...(admin() ? ["Scoring", "Admin"] : demo ? [] : [...(can("scoring") || can("tests") ? ["Scoring"] : []), ...(commissioner() ? ["Commissioner"] : []), "Account"]),
@@ -1187,6 +1189,7 @@ function render() {
       Draft: draft,
       "My team": () => (admin() ? "" : ownTeamNameView()) + lineup(),
       Trades: tradesView,
+      "Player scores": playerScoresView,
       Ladder: () => "<h1>Ladder</h1>" + ladderView(),
       Archive: archiveView,
       Scoring: scoring,

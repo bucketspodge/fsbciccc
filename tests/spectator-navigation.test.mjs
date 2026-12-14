@@ -9,7 +9,7 @@ test('public match and team routes render selections, preserve privacy and escap
   const s=initial();s.teams[0].name='Team <unsafe>';
   s.players=[{id:'a',name:'Selected <script>',country:'AUS',role:'Batter'},{id:'b',name:'Unscored player',country:'NZ',role:'Bowler'},{id:'c',name:'Unselected player',country:'NZ',role:'Batter'},{id:'d',name:'Private future player',country:'NZ',role:'Batter'}];
   const m=s.matches[0];m.status='live';m.lineups={1:['a','b'],2:['c']};m.stats={a:empty(),c:empty()};m.stats.a[0]=42;
-  s.matches[1].lineups={1:['d']};
+  s.matches[1].lineups={1:['d']};s.owner={a:2,b:1,c:2};
   const nodes=new Map(),listeners={},toggles={};
   const node=()=>({innerHTML:'',textContent:'',disabled:false,addEventListener(){},setAttribute(){},classList:{toggle(){}}});
   globalThis.document={getElementById(id){if(!nodes.has(id))nodes.set(id,node());return nodes.get(id);},querySelectorAll(selector){return selector==='[data-ladder-mode]'?['live','official'].map(mode=>({dataset:{ladderMode:mode},addEventListener(event,fn){toggles[mode]=fn;}})):[];}};
@@ -29,6 +29,7 @@ test('public match and team routes render selections, preserve privacy and escap
     assert.match(html(),/data-ladder-mode="live" aria-pressed="true"/);
     toggles.official();assert.match(html(),/data-ladder-mode="official" aria-pressed="true"/);
     toggles.live();assert.match(html(),/data-ladder-mode="live" aria-pressed="true"/);
+    go('#players');assert.match(html(),/current ownership/);const leaderboard=nodes.get('player-table').innerHTML;assert.match(leaderboard,/Current fantasy team/);assert.match(leaderboard,/Free agent/);assert.match(leaderboard,/Team &lt;unsafe&gt;/);assert.match(leaderboard,/--team-color:#dc812c/);
     go('#match-4-1');assert.match(html(),/Matchup not available/);
   }finally{globalThis.setInterval=realInterval;delete globalThis.document;delete globalThis.window;delete globalThis.location;}
 });

@@ -79,3 +79,6 @@
 .lineup-points-header,.player.lineup-player{grid-template-columns:25px minmax(0,1fr) minmax(60px,90px) minmax(60px,90px) minmax(60px,90px)}
 .lineup-last-points{text-align:right;font-variant-numeric:tabular-nums}.lineup-evidence{display:block;margin-top:4px}.lineup-evidence .chip{white-space:normal}.availability-date{display:block;color:var(--muted)}.lineup-deadline{font-variant-numeric:tabular-nums;font-weight:650;color:var(--green)}
 @media(max-width:600px){.lineup-points-header,.player.lineup-player{grid-template-columns:20px minmax(0,1fr) 43px 43px 46px;gap:5px}.lineup-points-header{font-size:10px}.lineup-evidence small{font-size:10px}.lineup-player-name strong{font-size:13px}}
+
+/* Player scores: keep team labels and Test selection status together. */
+.score-team-cell{min-width:132px;max-width:240px;white-space:normal;overflow-wrap:anywhere;line-height:1.4}.score-team-cell small{display:block;margin-top:3px;font-size:11px}.score-team-cell .teamdot,.score-team-cell .public-team-dot{flex-shrink:0}

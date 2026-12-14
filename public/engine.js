@@ -144,6 +144,18 @@ export const squad = (s, t) =>
         .filter(Boolean);
 export const ownersFromPicks = (s) =>
   Object.fromEntries(s.draft.picks.map((p) => [p.player, p.team]));
+// Current fantasy ownership is distinct from the saved lineup for a specific Test.
+// Older Tests do not store complete historical bench ownership, so do not infer it
+// from current squads. Never reveal selection status before the Test opens.
+export function currentFantasyTeam(s, id) {
+  const owner = s.owner ? s.owner[id] : s.draft.picks.find(p => p.player === id)?.team;
+  return s.teams.some(t => t.id === owner) ? owner : null;
+}
+export function fantasySelection(s, m, id, now = Date.now()) {
+  if (!m || !["live", "final"].includes(m.status) || !locked(m, now)) return {status:"unreleased", team:null};
+  const selected = s.teams.find(t => (m.lineups[t.id] || []).includes(id));
+  return selected ? {status:"selected", team:selected.id} : {status:"not-selected", team:null};
+}
 // Undrafted players nobody currently owns.
 export const freeAgents = (s) =>
   s.owner ? s.players.filter((p) => !s.owner[p.id]) : [];
@@ -1033,7 +1045,7 @@ export const playerNameKey = (name) => {
   const key = String(name || "").normalize("NFKD").replace(/\p{M}/gu, "")
     .toLowerCase().replace(/[^a-z0-9]/g, "");
   const aliases = { stevensmith: "stevesmith", stevenpeterdevereuxsmith: "stevesmith",
-    williamorourke: "willorourke", mattrenshaw: "matthewrenshaw" };
+    williamorourke: "willorourke", mattrenshaw: "matthewrenshaw", mitchswepson: "mitchellswepson", mattkuhnemann: "matthewkuhnemann" };
   return Object.hasOwn(aliases, key) ? aliases[key] : key;
 };
 export const identityKeys = p => new Set([p.name, ...(Array.isArray(p.aliases) ? p.aliases : [])].map(playerNameKey));

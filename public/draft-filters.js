@@ -1,5 +1,5 @@
 // Presentation-only filtering: the server remains authoritative for every pick.
-import { roles, countries, ownersFromPicks, lastTestStatus } from './engine.js?v=0.2.26';
+import { roles, countries, ownersFromPicks, lastTestStatus } from './engine.js?v=0.2.27';
 export const defaultDraftFilters = () => ({ search: '', country: '', role: '', eligibility: '', owner: 'all', sort: 'name', lastTest: '', shortlist: '' });
 const fold = v => String(v ?? '').normalize('NFKD').replace(/\p{M}/gu, '').replace(/[’‘]/g, "'").toLowerCase().trim();
 export function draftPlayerRows(state, filters = defaultDraftFilters()) {
