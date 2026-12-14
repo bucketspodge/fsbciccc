@@ -1,4 +1,4 @@
-import { renderLadder, ladderMode } from "./ladder-view.js?v=0.2.29";
+import { renderLadder, ladderMode } from "./ladder-view.js?v=0.2.30";
 let ladderChoice = null;
 const $ = id => document.getElementById(id);
 const escape = v => String(v ?? '').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

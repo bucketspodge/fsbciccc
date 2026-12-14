@@ -1049,6 +1049,25 @@ export const playerNameKey = (name) => {
   return Object.hasOwn(aliases, key) ? aliases[key] : key;
 };
 export const identityKeys = p => new Set([p.name, ...(Array.isArray(p.aliases) ? p.aliases : [])].map(playerNameKey));
+// Fill a review from an official XI, without creating players or overwriting
+// evidence of substitutes or possible official replacements outside the XI.
+export function appearanceXIChoices(s, m, country, names) {
+  assert(Object.hasOwn(countries, country), "Invalid country");
+  assert(Array.isArray(names) && names.length === 11 && names.every(n => typeof n === "string" && playerNameKey(n)), "Enter exactly 11 full player names, one per line");
+  assert(new Set(names.map(playerNameKey)).size === 11, "Duplicate name in playing XI");
+  const pool = s.players.filter(p => p.country === country);
+  const ids = names.map(n => {
+    const matches = pool.filter(p => identityKeys(p).has(playerNameKey(n)));
+    assert(matches.length === 1, `Cannot uniquely match ${n}. Check the name or add the missing player first.`);
+    return matches[0].id;
+  });
+  assert(new Set(ids).size === 11, "Duplicate player in playing XI");
+  return pool.map(p => {
+    const status = appearanceStatus(m,p.id);
+    const hasFielding = [3,4,5,6,10,11,12,13].some(i => (m.stats?.[p.id]?.[i] || 0) > 0);
+    return {id:p.id, status:ids.includes(p.id) ? "played" : (["played","inferred","substitute"].includes(status) || (status === "unknown" && hasFielding)) ? (m.appearanceOverrides?.[p.id] ?? "auto") : "not-played"};
+  });
+}
 function validateAliases(aliases) {
   assert(Array.isArray(aliases) && aliases.length <= 20, "Enter at most 20 alternative names");
   return aliases.map(n => {
@@ -1752,6 +1771,27 @@ export function apply(s, actor, a, now = Date.now()) {
       // Saving a player's figures counts as reviewing the run-outs known so far.
       (m.runoutReviewed ??= {})[p.id] = m.runoutCounts?.[p.id] || 0;
       msg = `Manual statistics saved for ${p.name}`;
+      break;
+    }
+    case "bulkAppearance": {
+      needPermission("scoring");
+      const m = match();
+      assert(m.status !== "final", "Final result locked");
+      assert(Array.isArray(a.changes) && a.changes.length > 0 && a.changes.length <= s.players.length, "Choose appearance changes");
+      const seen = new Set();
+      // Validate every row before changing any status; reject stale reviews.
+      for (const row of a.changes) {
+        assert(row && s.players.some(p => p.id === row.id) && !seen.has(row.id), "Unknown or duplicate player");
+        seen.add(row.id);
+        assert(["auto","unknown","played","substitute","not-played"].includes(row.status), "Invalid appearance status");
+        assert(row.before === (m.appearanceOverrides?.[row.id] ?? "auto") && row.evidence === (m.appearances?.[row.id] ?? "unknown"), "Appearance evidence changed. Refresh and review again.");
+      }
+      m.appearanceOverrides ??= {};
+      for (const row of a.changes) {
+        if (row.status === "auto") delete m.appearanceOverrides[row.id];
+        else m.appearanceOverrides[row.id] = row.status;
+      }
+      msg = `Test ${m.id}: updated ${a.changes.length} player appearance${a.changes.length === 1 ? "" : "s"} (${a.changes.map(row => `${s.players.find(p => p.id === row.id).name}: ${appearanceLabels[appearanceStatus(m,row.id)]}`).join("; ")})`;
       break;
     }
     case "appearance": {

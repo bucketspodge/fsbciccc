@@ -1,7 +1,7 @@
 import {
   labels,
   appearanceStatus,
-  appearanceLabels,
+  appearanceLabels, appearanceXIChoices,
   roles,
   countries,
   empty,
@@ -35,14 +35,14 @@ import {
   commissionerPermissions,
   draftTimer,
   draftTimerRemaining,
-} from "./engine.js?v=0.2.29";
+} from "./engine.js?v=0.2.30";
 import {
   defaultDraftFilters,
   draftPlayerRows,
-} from "./draft-filters.js?v=0.2.29";
-import { scoringWeightsView } from "./scoring-editor.js?v=0.2.29";
-import { renderLadder } from "./ladder-view.js?v=0.2.29";
-import { publishedPlayerRows, freeAgentRows, tradePlayerRows } from "./player-scores.js?v=0.2.29";
+} from "./draft-filters.js?v=0.2.30";
+import { scoringWeightsView } from "./scoring-editor.js?v=0.2.30";
+import { renderLadder } from "./ladder-view.js?v=0.2.30";
+import { publishedPlayerRows, freeAgentRows, tradePlayerRows } from "./player-scores.js?v=0.2.30";
 let ladderChoice = null;
 const $ = (id) => document.getElementById(id),
   e = (v) =>
@@ -686,13 +686,40 @@ function playerScoresView() {
   const x=m();
   return `<h1>Player scores</h1><div class="row section">${matchSelect()}${chip(x.status)}</div>${playerScoresCard(x,can("scoring"))}`;
 }
+function bulkAppearanceView(x) {
+  const editable=x.status!=="final";
+  const statuses=[["auto","Use scorecard evidence"],["played","Confirmed played"],["substitute","Substitute only"],["not-played","Did not play"],["unknown","Unconfirmed"]];
+  const groups=Object.entries(countries).map(([country,label])=>{
+    const list=s.players.filter(p=>p.country===country).sort((a,b)=>a.name.localeCompare(b.name));
+    if(!list.length) return "";
+    const rows=list.map(p=>{
+      const before=x.appearanceOverrides?.[p.id] ?? "auto", evidence=x.appearances?.[p.id] ?? "unknown", status=appearanceStatus(x,p.id);
+      return `<div class="appearance-row"><span><strong>${e(p.name)}</strong><small>${e(p.role)}</small></span><span class="appearance-evidence">${chip(appearanceLabels[status],status==="played"?"good":status==="inferred"||status==="unknown"?"warn":"")}<small>API: ${e(appearanceLabels[evidence])}</small></span><span class="appearance-points">${Object.hasOwn(x.stats,p.id)?score(x.stats[p.id],s.weights):"—"}</span>${editable?`<select aria-label="Appearance for ${e(p.name)}" data-appearance-id="${e(p.id)}" data-before="${e(before)}" data-evidence="${e(evidence)}">${opts(statuses,before)}</select>`:""}</div>`;
+    }).join("");
+    return `<section class="appearance-country" data-country="${e(country)}"><div class="row between"><h3>${e(label)}</h3><small data-appearance-count>${list.filter(p=>appearanceStatus(x,p.id)==="played").length} confirmed · ${list.filter(p=>appearanceStatus(x,p.id)==="inferred").length} inferred · ${list.filter(p=>appearanceStatus(x,p.id)==="unknown").length} unconfirmed · ${list.filter(p=>appearanceStatus(x,p.id)==="substitute").length} substitute</small></div>${editable?`<div class="row"><button type="button" class="secondary" data-appearance-inferred>Confirm inferred players</button></div><details class="appearance-paste"><summary>Paste official playing XI</summary><label>11 full names, one per line<textarea rows="5" data-appearance-xi placeholder="Paste confirmed names here"></textarea></label><button type="button" class="secondary" data-appearance-fill>Fill from XI</button><small>Unlisted players without appearance or fielding evidence become Did not play. Conflicting evidence and possible replacements stay as recorded; review these manually. Unmatched names must be resolved first.</small></details>`:""}<div class="appearance-row appearance-header"><span>Player</span><span>Current / evidence</span><span>Points</span>${editable?"<span>Set appearance</span>":""}</div>${rows}</section>`;
+  }).join("");
+  return `<div class="card" id="bulk-appearances"><h2>Bulk Test appearance confirmation</h2><p class="muted">Confirm the actual international playing XI, not fantasy selections. Paste the official XI for each country or review all players below, then save both teams together. Fielding points and fantasy scores are not changed. Official replacements can be confirmed separately.</p>${editable?`<form data-form="bulkAppearance" data-match="${x.id}">${groups}<div class="row section"><button type="submit" id="save-bulk-appearances" disabled>Save appearance changes</button><button type="button" class="secondary" id="reset-bulk-appearances">Reset unsaved changes</button><strong id="appearance-change-count" aria-live="polite">No unsaved changes</strong></div></form>`:`<p class="muted">Finalised Test — reopen for corrections if needed, then finalise again.</p>${groups}`}</div>`;
+}
+function appearanceRows(form) { return [...form.querySelectorAll("[data-appearance-id]")]; }
+function bulkAppearanceDirty() { const f=document.querySelector('form[data-form="bulkAppearance"]'); return !!f && appearanceRows(f).some(el=>el.value!==el.dataset.before); }
+function refreshBulkAppearance() {
+  const f=document.querySelector('form[data-form="bulkAppearance"]'); if(!f) return;
+  const rows=appearanceRows(f), changes=rows.filter(el=>el.value!==el.dataset.before).length;
+  const status=el=>el.value==="auto"?el.dataset.evidence:el.value;
+  f.querySelectorAll(".appearance-country").forEach(group=>{
+    const statuses=appearanceRows(group).map(status), counts=key=>statuses.filter(v=>v===key).length;
+    group.querySelector("[data-appearance-count]").textContent=`${counts("played")} confirmed · ${counts("inferred")} inferred · ${counts("unknown")} unconfirmed · ${counts("substitute")} substitute`;
+  });
+  $("save-bulk-appearances").disabled=!changes;
+  $("appearance-change-count").textContent=changes?`${changes} unsaved change${changes===1?"":"s"}`:"No unsaved changes";
+}
 function scoring() {
   let x = m(),
     p = player(scorePlayer) || s.players[0],
     vals = p ? x.stats[p.id] || empty() : empty();
   return `<h1>Scoring centre</h1><p class="muted">Review imported statistics or enter them manually. Fields you change manually are protected from later API updates; other fields still update.</p><div class="row section">${matchSelect()}${chip(x.status)}</div><div class="grid wide"><div class="card"><h2>Match controls</h2><p>${x.lastUpdate ? e(x.lastUpdate.status) + " · " + e(new Date(x.lastUpdate.at).toLocaleString()) : "No API updates yet"}</p><small>${e(x.lastUpdate?.message || "")}</small><p>Lineups: ${!admin() && !locked(x) ? "Private until deadline" : Object.keys(x.lineups).length + "/4"} · ${Object.keys(x.stats).length} player records</p><div class="row">${can("tests") ? btn("Open Test", { type: "openMatch", match: x.id }, "secondary", x.status !== "pending" || (!admin() && !locked(x))) : ""}${can("scoring") ? btn("Fetch scorecard", { type: "fetch", match: x.id }, "secondary", x.status === "final" || !x.apiId) : ""}${can("tests") ? (x.status === "final" ? btn("Reopen for corrections", { type: "reopenMatch", match: x.id }, "secondary") : btn("Finalise result", { type: "finalise", match: x.id }, "", x.status !== "live")) : ""}</div></div><div class="card"><h2>Automatic updates</h2><p>${chip(x.auto ? "Enabled" : "Disabled", x.auto ? "good" : "")} ${e((x.slots || s.slots).join(" / "))}${x.slots ? " (this Test)" : ""}</p><small>Melbourne time · scheduled fetches stage a review; they do not automatically publish scores.</small>${admin() && x.status !== "final" ? `<div class="row">${btn(x.auto ? "Disable scheduled fetches" : "Enable scheduled fetches", {type:"scheduleEnabled",match:x.id,enabled:!x.auto}, "secondary", !x.auto && (!x.apiId || !x.start || !x.end))}</div>` : ""}${x.lastSuccessfulFetch ? `<p><small>Last successful retrieval: ${e(new Date(x.lastSuccessfulFetch).toLocaleString())}</small></p>` : ""}</div></div>${
     x.review ? reviewView(x) : ""
-  }${can("scoring") ? unresolvedView(x) + `<div class="card"><h2>Manual player statistics</h2>${
+  }${can("scoring") ? unresolvedView(x) + bulkAppearanceView(x) + `<div class="card"><h2>Manual player statistics</h2>${
     p
       ? `<select id="score-player">${opts(
           s.players.map((p) => [p.id, p.name + " · " + p.country]),
@@ -1195,11 +1222,31 @@ function render() {
       Commissioner: commissionerView,
       Account: passwordView,
     }[tab]();
+  if (tab === "Scoring") refreshBulkAppearance();
   if (tab === "Admin") refreshAccounts();
 }
 document.addEventListener("click", (ev) => {
   let b = ev.target.closest("button");
   if (!b) return;
+  if (b.id === "reset-bulk-appearances" || b.hasAttribute("data-appearance-inferred") || b.hasAttribute("data-appearance-fill")) {
+    const f=b.closest('form[data-form="bulkAppearance"]'); if(!f) return;
+    if(b.id==="reset-bulk-appearances") appearanceRows(f).forEach(el=>el.value=el.dataset.before);
+    else {
+      const group=b.closest(".appearance-country");
+      if(b.hasAttribute("data-appearance-inferred")) {
+        if(!confirm("Confirm these inferred appearances against the official XI? This does not confirm unverified fielders.")) return;
+        appearanceRows(group).filter(el=>el.value==="auto" && el.dataset.evidence==="inferred").forEach(el=>el.value="played");
+      } else {
+        try {
+          const names=group.querySelector("[data-appearance-xi]").value.split(/\r?\n/).map(n=>n.trim()).filter(Boolean);
+          const choices=new Map(appearanceXIChoices(s,m(),group.dataset.country,names).map(row=>[row.id,row.status]));
+          appearanceRows(group).forEach(el=>{if(choices.has(el.dataset.appearanceId)) el.value=choices.get(el.dataset.appearanceId);});
+          toast("XI filled — review all statuses, including substitutes and replacements, then save");
+        } catch(err) { toast(err.message,true); return; }
+      }
+    }
+    refreshBulkAppearance(); return;
+  }
   if (b.id === "previous-lineup") {
     const prev=previousLineup(s,matchId,admin()?teamId:actor.team);
     if (!prev.valid || (locked(m(),draftNow()) && !admin())) return;
@@ -1320,6 +1367,7 @@ document.addEventListener("click", (ev) => {
     return;
   }
   if (b.dataset.tab) {
+    if (tab === "Scoring" && bulkAppearanceDirty() && !confirm("Discard unsaved appearance changes?")) return;
     tab = b.dataset.tab;
     render();
   }
@@ -1366,6 +1414,7 @@ document.addEventListener("click", (ev) => {
 });
 document.addEventListener("change", (ev) => {
   let el = ev.target;
+  if (el.hasAttribute("data-appearance-id")) { refreshBulkAppearance(); return; }
   if (el.id === "availability-match" || el.id === "availability-player") {
     if (el.id === "availability-match") availabilityMatch=Number(el.value); else availabilityPlayer=el.value;
     render(); return;
@@ -1456,6 +1505,7 @@ document.addEventListener("change", (ev) => {
     return;
   }
   if (el.id === "match-select") {
+    if (tab === "Scoring" && bulkAppearanceDirty() && !confirm("Discard unsaved appearance changes?")) { el.value=String(matchId); return; }
     matchId = Number(el.value);
     render();
   }
@@ -1703,6 +1753,13 @@ document.addEventListener("submit", async (ev) => {
         if (!a.give.length || !a.get.length)
           throw Error("Choose at least one player from each team");
         break;
+      case "bulkAppearance": {
+        const changes=appearanceRows(f).filter(el=>el.value!==el.dataset.before).map(el=>({id:el.dataset.appearanceId,status:el.value,before:el.dataset.before,evidence:el.dataset.evidence}));
+        if(!changes.length) return;
+        if(!confirm(`Save ${changes.length} official appearance change(s)? Fantasy scores will not change.`)) return;
+        a={type:"bulkAppearance",match:Number(f.dataset.match),changes};
+        break;
+      }
       case "appearance":
         a = {type:"appearance", match:matchId, player:scorePlayer || s.players[0].id,status:get("appearance")};
         break;
@@ -1742,6 +1799,7 @@ let lastPoll = 0;
 async function poll(force = false) {
   if (!s || demo || document.hidden || tab === "Admin") return;
   if (tab === "My team" && lineupDirty()) return; // preserve unsaved picks until saved or abandoned
+  if (tab === "Scoring" && admin() && bulkAppearanceDirty()) return;
   const privilegeTab = ["Commissioner", "Scoring"].includes(tab) && !admin();
   if (document.activeElement?.tagName === "INPUT" && tab !== "Draft" && !force && !privilegeTab)
     return;
@@ -1759,6 +1817,7 @@ async function poll(force = false) {
   try {
     let j = await api("state");
     if (tab === "My team" && lineupDirty()) return;
+    if (tab === "Scoring" && admin() && bulkAppearanceDirty()) return;
     if (j.version !== version) {
       const changedPermissions = JSON.stringify(actor?.permissions || []) !== JSON.stringify(j.actor.permissions || []);
       if (privilegeTab && !changedPermissions) return;

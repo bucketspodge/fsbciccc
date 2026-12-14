@@ -90,3 +90,9 @@
 .trade-points-header>span:nth-child(n+3),.trade-last-points,.trade-series-points{text-align:right;font-variant-numeric:tabular-nums}.trade-player-name{min-width:0;overflow-wrap:anywhere}.trade-last-points{font-weight:400}.trade-series-points{font-size:15px;color:var(--green)}.trade-points-note{font-size:12px}.trade-player input{margin:0}
 @media(max-width:760px){.trade-squads.grid{grid-template-columns:minmax(0,1fr);gap:16px}}
 @media(max-width:400px){.trade-points-header,.player.trade-player{grid-template-columns:20px minmax(0,1fr) 44px 46px;gap:5px}.trade-points-header{font-size:10px}}
+
+/* Bulk Test appearance review: two countries, one atomic save. */
+.appearance-country{margin:16px 0 22px;padding:12px;border:1px solid var(--line);border-radius:10px;min-width:0}
+.appearance-country h3{margin:0}.appearance-paste{margin:10px 0}.appearance-paste summary{cursor:pointer;color:var(--green);font-weight:650}.appearance-paste label{margin:10px 0}.appearance-paste textarea{width:100%;font:inherit;border:1px solid #c9d6ce;border-radius:8px;padding:8px;resize:vertical}.appearance-paste small{display:block;margin-top:8px}
+.appearance-row{display:grid;grid-template-columns:minmax(120px,1.3fr) minmax(120px,1fr) 56px minmax(150px,1.2fr);gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}.appearance-row:last-child{border:0}.appearance-row small{display:block;margin-top:3px}.appearance-row .chip{white-space:normal}.appearance-row select{width:100%;font-size:13px}.appearance-header{font-size:11px;font-weight:650;color:var(--muted)}.appearance-points{text-align:center;font-variant-numeric:tabular-nums}
+@media(max-width:650px){.appearance-country{padding:10px}.appearance-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 42px;gap:7px}.appearance-row select{grid-column:1/-1}.appearance-header span:last-child:nth-child(4){display:none}.appearance-row strong{overflow-wrap:anywhere}.appearance-row .chip{font-size:11px}}
