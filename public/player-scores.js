@@ -1,4 +1,4 @@
-import { appearanceStatus, freeAgents, playerSeriesPoints, previousTestPoints, score } from './engine.js?v=0.2.27';
+import { appearanceStatus, freeAgents, playerSeriesPoints, previousTestPoints, score } from './engine.js?v=0.2.28';
 const published = m => ['live','final'].includes(m.status);
 const ranked = (rows,key) => rows.sort((a,b)=>(b[key] ?? -1)-(a[key] ?? -1)||a.player.name.localeCompare(b.player.name));
 // Only committed records from an opened Test. No review or private lineup data.

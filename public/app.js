@@ -35,14 +35,14 @@ import {
   commissionerPermissions,
   draftTimer,
   draftTimerRemaining,
-} from "./engine.js?v=0.2.27";
+} from "./engine.js?v=0.2.28";
 import {
   defaultDraftFilters,
   draftPlayerRows,
-} from "./draft-filters.js?v=0.2.27";
-import { scoringWeightsView } from "./scoring-editor.js?v=0.2.27";
-import { renderLadder } from "./ladder-view.js?v=0.2.27";
-import { publishedPlayerRows, freeAgentRows } from "./player-scores.js?v=0.2.27";
+} from "./draft-filters.js?v=0.2.28";
+import { scoringWeightsView } from "./scoring-editor.js?v=0.2.28";
+import { renderLadder } from "./ladder-view.js?v=0.2.28";
+import { publishedPlayerRows, freeAgentRows } from "./player-scores.js?v=0.2.28";
 let ladderChoice = null;
 const $ = (id) => document.getElementById(id),
   e = (v) =>
@@ -1165,11 +1165,11 @@ function render() {
     `${e(admin() ? "Administrator" : team(actor.team)?.name)}${commissioner() ? " · Commissioner" : ""}<br><button class="secondary" id="logout" style="padding:5px 9px;margin-top:5px">Sign out</button>`;
   let tabs = [
     "Overview",
-    "Draft",
     "My team",
-    "Trades",
     "Player scores",
     "Ladder",
+    "Trades",
+    "Draft",
     "Archive",
     ...(admin() ? ["Scoring", "Admin"] : demo ? [] : [...(can("scoring") || can("tests") ? ["Scoring"] : []), ...(commissioner() ? ["Commissioner"] : []), "Account"]),
   ];
