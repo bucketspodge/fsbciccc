@@ -16,6 +16,7 @@ export function spectatorView(s, now = Date.now()) {
   });
   const matches = s.matches.map(m => ({
     id: m.id, name: m.name, start: m.start, end: m.end, status: m.status,
+    lastScorePublishedAt: published(m) ? (m.lastScorePublishedAt || null) : null,
     fixtures: fixtures(s, m.id).map(([a,b], i) => ({
       label: m.id === 4 ? (i === 0 ? 'Grand final' : 'Third-place playoff') : '',
       home: a, away: b, homePoints: published(m) ? teamScore(s,m,a) : null,

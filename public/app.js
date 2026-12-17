@@ -14,6 +14,7 @@ import {
   legal,
   locked,
   teamScore,
+  scheduleDiagnostics,
   ladderSnapshot,
   fixtures,
   initial,
@@ -35,14 +36,14 @@ import {
   commissionerPermissions,
   draftTimer,
   draftTimerRemaining,
-} from "./engine.js?v=0.2.31";
+} from "./engine.js?v=0.2.32";
 import {
   defaultDraftFilters,
   draftPlayerRows,
-} from "./draft-filters.js?v=0.2.31";
-import { scoringWeightsView } from "./scoring-editor.js?v=0.2.31";
-import { renderLadder } from "./ladder-view.js?v=0.2.31";
-import { publishedPlayerRows, freeAgentRows, tradePlayerRows } from "./player-scores.js?v=0.2.31";
+} from "./draft-filters.js?v=0.2.32";
+import { scoringWeightsView } from "./scoring-editor.js?v=0.2.32";
+import { renderLadder } from "./ladder-view.js?v=0.2.32";
+import { publishedPlayerRows, freeAgentRows, tradePlayerRows } from "./player-scores.js?v=0.2.32";
 let ladderChoice = null;
 const $ = (id) => document.getElementById(id),
   e = (v) =>
@@ -340,7 +341,7 @@ const fixtureColor = id => /^#[0-9a-f]{6}$/i.test(team(id)?.color || '') ? team(
 const fixtureStatus = status => ({pending:'Upcoming',live:'In progress',final:'Final'}[status] || status);
 function matchCard(x) {
   const f = fixtures(s, x.id);
-  const tile = id => `<div class="fixture-team" style="--team-color:${fixtureColor(id)}"><span class="fixture-team-name">${e(team(id)?.name || 'TBC')}</span><strong>${x.status === 'pending' ? '—' : teamScore(s, x, id)}</strong></div>`;
+  const tile = id => `<div class="fixture-team" style="--team-color:${fixtureColor(id)}"><span class="fixture-team-name">${e(team(id)?.name || 'TBC')}</span><strong>${x.status === 'pending' || !(x.lineups[id]||[]).some(p=>Object.hasOwn(x.stats,p)) ? '—' : teamScore(s, x, id)}</strong></div>`;
   return `<article class="card fixture-round"><h3 class="fixture-round-title">${e(x.name)}</h3><div class="fixture-round-status">${chip(fixtureStatus(x.status), x.status === 'final' ? 'good' : x.status === 'live' ? 'live-status' : '')}</div><small class="fixture-round-date">${e(x.start || 'Dates to be confirmed')}${x.end ? ' – ' + e(x.end) : ''}</small>${f.length ? f.map(([a,b],i) => `${x.id===4 ? `<h3 class="fixture-label fixture-label-${i}">${i===0?'Grand final':'Third-place playoff'}</h3>` : ''}<div class="fixture fixture-match-${i}">${tile(a)}<span>v</span>${tile(b)}</div><p class="fixture-link fixture-link-${i}"><a class="public-detail-link" href="/spectator.html#match-${x.id}-${a}">View matchup</a></p>`).join('') : '<p class="muted fixture-empty">Finals opponents determined after three rounds.</p>'}</article>`;
 }
 function overview() {
@@ -716,11 +717,37 @@ function refreshBulkAppearance() {
   $("save-bulk-appearances").disabled=!changes;
   $("appearance-change-count").textContent=changes?`${changes} unsaved change${changes===1?"":"s"}`:"No unsaved changes";
 }
+function testStatusControls(x) {
+  return `<p>Test status: ${chip(fixtureStatus(x.status),x.status==="live"?"live-status":x.status==="final"?"good":"")} · ${!admin()&&!locked(x)?"Lineups private until deadline":Object.keys(x.lineups).length+"/4 lineups saved"} · ${Object.keys(x.stats).length} player records</p>
+    <div class="row">${can("tests")&&x.status==="pending"?btn("Mark live / open Test",{type:"openMatch",match:x.id},"",!admin()&&!locked(x)):""}
+    ${can("tests")&&x.status==="live"?btn("Finalise result",{type:"finalise",match:x.id}):""}
+    ${can("tests")&&x.status==="final"?btn("Reopen for corrections",{type:"reopenMatch",match:x.id},"secondary"):""}
+    ${can("scoring")?btn("Fetch scorecard",{type:"fetch",match:x.id},"secondary",x.status==="final"||!x.apiId):""}
+    ${tab==="Admin"&&x.review?'<button type="button" data-tab="Scoring">Review staged scores</button>':""}
+    <button type="button" class="secondary" id="refresh-test-data">Refresh saved data</button></div>
+    <p class="muted">${x.status==="pending"?"Opening locks selections and shows saved scores publicly. Missing lineups may carry forward from an eligible previous Test; review all teams first.":x.status==="live"?"Scores remain provisional until finalised. Locked selection corrections use the existing administrator override.":"Final result locked. Reopen only for a correction."}</p>`;
+}
+function fetchDiagnosticsView(x) {
+  const d=scheduleDiagnostics(s,x,draftNow()), last=x.lastFetch||x.lastUpdate;
+  const stamp=at=>at&&Number.isFinite(Date.parse(at))?e(melbourneDate(at)):"Not recorded";
+  const cron=s.scheduler, stale=cron&&draftNow()-Date.parse(cron.at)>45*60000;
+  return `<div class="card"><h2>Scheduled fetch diagnostics</h2>
+    <p>${chip(d.reason,x.auto&&x.status!=="final"?"good":"")} · ${e(d.day)} (Melbourne)</p>
+    <p><strong>Last scheduler check:</strong> ${stamp(cron?.at)}${cron?` · ${e(cron.due)} due across series`:""} ${stale?chip("No recent check","warn"):""}</p>
+    ${!cron?'<p class="muted">No cron check recorded since this update. Allow up to 15 minutes after deploying; if still absent, check the Cloudflare Worker cron trigger.</p>':""}
+    ${table(["Today’s slot (Melbourne)","Outcome"],d.slots.map(slot=>[e(slot.slot),e(slot.status)]))}
+    <p><strong>${x.lastFetch?"Last fetch attempt":"Last recorded update"}:</strong> ${stamp(last?.at)}${last?.source?` · ${e(last.source)}`:""}${last?.slot?` · ${e(last.slot)}`:""} · ${e(last?.status||"none")}</p>
+    ${last?.message?`<p class="muted">${e(last.message)}</p>`:""}
+    <p><strong>API review:</strong> ${x.review?"Pending — review in Scoring":"None pending"}<br><strong>Last successful retrieval:</strong> ${stamp(x.lastSuccessfulFetch)}<br><strong>Last score publication:</strong> ${stamp(x.lastScorePublishedAt)}</p>
+    ${x.status==="pending"&&x.liveTransition?`<p>${chip("Automatic opening held","warn")} ${e(x.liveTransition.message)}</p>`:x.status==="live"&&x.liveTransition?.outcome==="opened"?`<p>${chip("Opened automatically","good")} ${e(x.liveTransition.message)}</p>`:""}
+    <p class="muted">Cron checks every 15 minutes; each slot has a 30-minute window and at most one failed-fetch retry. A successful fetch stages a review, never changes published statistics. A verified start can open a Test only after the deadline with four valid saved lineups.</p>
+    ${admin()&&x.status!=="final"?btn(x.auto?"Disable scheduled fetches":"Enable scheduled fetches",{type:"scheduleEnabled",match:x.id,enabled:!x.auto},"secondary",!x.auto&&(!x.apiId||!x.start||!x.end)):""}</div>`;
+}
 function scoring() {
   let x = m(),
     p = player(scorePlayer) || s.players[0],
     vals = p ? x.stats[p.id] || empty() : empty();
-  return `<h1>Scoring centre</h1><p class="muted">Review imported statistics or enter them manually. Fields you change manually are protected from later API updates; other fields still update.</p><div class="row section">${matchSelect()}${chip(x.status)}</div><div class="grid wide"><div class="card"><h2>Match controls</h2><p>${x.lastUpdate ? e(x.lastUpdate.status) + " · " + e(new Date(x.lastUpdate.at).toLocaleString()) : "No API updates yet"}</p><small>${e(x.lastUpdate?.message || "")}</small><p>Lineups: ${!admin() && !locked(x) ? "Private until deadline" : Object.keys(x.lineups).length + "/4"} · ${Object.keys(x.stats).length} player records</p><div class="row">${can("tests") ? btn("Open Test", { type: "openMatch", match: x.id }, "secondary", x.status !== "pending" || (!admin() && !locked(x))) : ""}${can("scoring") ? btn("Fetch scorecard", { type: "fetch", match: x.id }, "secondary", x.status === "final" || !x.apiId) : ""}${can("tests") ? (x.status === "final" ? btn("Reopen for corrections", { type: "reopenMatch", match: x.id }, "secondary") : btn("Finalise result", { type: "finalise", match: x.id }, "", x.status !== "live")) : ""}</div></div><div class="card"><h2>Automatic updates</h2><p>${chip(x.auto ? "Enabled" : "Disabled", x.auto ? "good" : "")} ${e((x.slots || s.slots).join(" / "))}${x.slots ? " (this Test)" : ""}</p><small>Melbourne time · scheduled fetches stage a review; they do not automatically publish scores.</small>${admin() && x.status !== "final" ? `<div class="row">${btn(x.auto ? "Disable scheduled fetches" : "Enable scheduled fetches", {type:"scheduleEnabled",match:x.id,enabled:!x.auto}, "secondary", !x.auto && (!x.apiId || !x.start || !x.end))}</div>` : ""}${x.lastSuccessfulFetch ? `<p><small>Last successful retrieval: ${e(new Date(x.lastSuccessfulFetch).toLocaleString())}</small></p>` : ""}</div></div>${
+  return `<h1>Scoring centre</h1><p class="muted">Review imported statistics or enter them manually. Fields you change manually are protected from later API updates; other fields still update.</p><div class="row section">${matchSelect()}${chip(x.status)}</div><div class="grid wide"><div class="card"><h2>Match controls</h2>${testStatusControls(x)}</div>${can("scoring")?fetchDiagnosticsView(x):""}</div>${
     x.review ? reviewView(x) : ""
   }${can("scoring") ? unresolvedView(x) + bulkAppearanceView(x) + `<div class="card"><h2>Manual player statistics</h2>${
     p
@@ -1122,7 +1149,7 @@ function adminView() {
       "Save series settings",
     ),
     s.draft.status === "setup",
-  )}</div>${teamNamesView()}${seriesImportView()}${playerAdminView()}${availabilityAdminView()}${lastTestAdminView()}${careerAdminView()}<div class="card"><h2>Test configuration</h2>${matchSelect()}${form("match", `<div class="formgrid section">${field("Test / venue name", inp("name", m().name, "text", "required"))}${field("Start date (Melbourne)", inp("start", m().start, "date"))}${field("End date (Melbourne)", inp("end", m().end, "date"))}${field("Selection deadline (your device time)", inp("deadline", m().deadline ? new Date(Date.parse(m().deadline) - new Date(m().deadline).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "", "datetime-local"))}${field("CricAPI match ID", inp("apiId", m().apiId))}${field("Update times for this Test (optional, e.g. 17:00, 21:30)", inp("slots", (m().slots || []).join(", "), "text", 'placeholder="Blank = default schedule"'))}<label class="check"><input type="checkbox" name="auto" ${m().auto ? "checked" : ""}>Enable scheduled fetches</label></div>`, "Save Test")}</div><div class="card"><h2>Update schedule</h2><p>Default for every Test: two daily fetches, with an optional third. Times are Melbourne local time. A Test can override these (for example Perth, where play finishes around 20:30 Melbourne time); make sure one update falls after stumps.</p>${form("slots", `<div class="formgrid">${[0, 1, 2].map((i) => field("Update " + (i + 1) + (i === 2 ? " (optional)" : ""), inp("slot" + i, s.slots[i] || "", "time", i < 2 ? "required" : ""))).join("")}</div>`, "Save update schedule")}</div><div class="card" id="scoring-weights">${scoringWeightsView(s)}</div>${demo ? "" : backupView()}`;
+  )}</div>${teamNamesView()}${seriesImportView()}${playerAdminView()}${availabilityAdminView()}${lastTestAdminView()}${careerAdminView()}<div class="card"><h2>Test configuration</h2>${matchSelect()}${testStatusControls(m())}${m().status!=="pending"?'<p class="muted">Test setup is locked after opening. Use the schedule toggle below if needed.</p>':""}${enableIf(form("match", `<div class="formgrid section">${field("Test / venue name", inp("name", m().name, "text", "required"))}${field("Start date (Melbourne)", inp("start", m().start, "date"))}${field("End date (Melbourne)", inp("end", m().end, "date"))}${field("Selection deadline (your device time)", inp("deadline", m().deadline ? new Date(Date.parse(m().deadline) - new Date(m().deadline).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "", "datetime-local"))}${field("CricAPI match ID", inp("apiId", m().apiId))}${field("Update times for this Test (optional, e.g. 17:00, 21:30)", inp("slots", (m().slots || []).join(", "), "text", 'placeholder="Blank = default schedule"'))}<label class="check"><input type="checkbox" name="auto" ${m().auto ? "checked" : ""}>Enable scheduled fetches</label></div>`, "Save Test"),m().status==="pending")}</div>${fetchDiagnosticsView(m())}<div class="card"><h2>Update schedule</h2><p>Default for every Test: two daily fetches, with an optional third. Times are Melbourne local time. A Test can override these (for example Perth, where play finishes around 20:30 Melbourne time); make sure one update falls after stumps.</p>${form("slots", `<div class="formgrid">${[0, 1, 2].map((i) => field("Update " + (i + 1) + (i === 2 ? " (optional)" : ""), inp("slot" + i, s.slots[i] || "", "time", i < 2 ? "required" : ""))).join("")}</div>`, "Save update schedule")}</div><div class="card" id="scoring-weights">${scoringWeightsView(s)}</div>${demo ? "" : backupView()}`;
 }
 function commissionerView() {
   const x = m();
@@ -1374,6 +1401,11 @@ document.addEventListener("click", (ev) => {
     tab = b.dataset.tab;
     render();
   }
+  if (b.id === "refresh-test-data") {
+    if (!confirm("Reload saved data? Unsaved changes on this page will be discarded. No cricket API call is made.")) return;
+    load().catch(err=>toast(err.message,true));
+    return;
+  }
   if (b.dataset.action) {
     let a = JSON.parse(b.dataset.action);
     if (a.type === "publishReview") {
@@ -1383,6 +1415,7 @@ document.addEventListener("click", (ev) => {
     }
     if (
       [
+        "openMatch",
         "finalise",
         "undoPick",
         "discardReview",
@@ -1819,7 +1852,7 @@ async function poll(force = false) {
   if (document.activeElement?.tagName === "INPUT" && tab !== "Draft" && !force && !privilegeTab)
     return;
   if (
-    !["Overview", "Draft", "Ladder", "My team", "Trades"].includes(tab) &&
+    !["Overview", "Draft", "Ladder", "My team", "Trades", "Player scores"].includes(tab) &&
     !force && !privilegeTab
   )
     return;
@@ -1833,7 +1866,7 @@ async function poll(force = false) {
     let j = await api("state");
     if (tab === "My team" && lineupDirty()) return;
     if (tab === "Scoring" && admin() && bulkAppearanceDirty()) return;
-    if (j.version !== version) {
+    if (j.version > version) {
       const changedPermissions = JSON.stringify(actor?.permissions || []) !== JSON.stringify(j.actor.permissions || []);
       if (privilegeTab && !changedPermissions) return;
       actor = j.actor;

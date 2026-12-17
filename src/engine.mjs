@@ -258,6 +258,58 @@ export function canComplete(s, team, chosen) {
 }
 export const locked = (m, now = Date.now()) =>
   m.status !== "pending" || (m.deadline && Date.parse(m.deadline) <= now);
+// Automatic opening is a one-way transition, with no lineup carry-forward or
+// score publication. Only the Worker calls this after a verified provider pull.
+export function autoOpenTest(s, m, evidence, now = Date.now()) {
+  if (m.status !== "pending") return null;
+  const hold = message => ({at:new Date(now).toISOString(), outcome:"held", message});
+  if (evidence?.matchId !== m.apiId || evidence?.started !== true || !m.apiId)
+    return hold("Provider has not explicitly confirmed the configured Test started.");
+  const day = melbourneClock(new Date(now)).day;
+  if (!m.start || !m.end || day < m.start || day > m.end)
+    return hold("Outside the configured Melbourne Test dates.");
+  if (!m.deadline || !locked(m, now))
+    return hold("Selection deadline not reached or not configured.");
+  if (s.draft.status !== "complete") return hold("Draft incomplete.");
+  if (s.matches.some(x => x.id < m.id && x.status !== "final") ||
+      s.matches.some(x => x.id !== m.id && x.status === "live"))
+    return hold("Finalise the earlier Test before automatic opening.");
+  const missing = s.teams.filter(t => !legal(s,m.lineups[t.id]) ||
+    m.lineups[t.id].some(id => !squad(s,t.id).some(p => p.id === id) ||
+      (activeLoan(s,id) && activeLoan(s,id).loanMatch !== m.id)));
+  if (missing.length) return hold("Saved eligible lineups needed: " + missing.map(t => t.name).join(", ") + ". Use manual controls if a previous lineup needs carrying forward.");
+  if (m.id === 4) m.pairs = fixtures(s,4);
+  m.status = "live";
+  s.activity.unshift({at:new Date(now).toISOString(),actor:"Automatic update",message:`Test ${m.id} opened after provider confirmed play; saved lineups locked`});
+  s.activity = s.activity.slice(0,100);
+  return {at:new Date(now).toISOString(),outcome:"opened",message:"Provider confirmed play; all four saved lineups locked. Existing scores now visible; new API scores still need review."};
+}
+export function melbourneClock(date) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", {
+    timeZone:"Australia/Melbourne",year:"numeric",month:"2-digit",day:"2-digit",
+    hour:"2-digit",minute:"2-digit",hourCycle:"h23"
+  }).formatToParts(date).map(p => [p.type,p.value]));
+  return {day:`${parts.year}-${parts.month}-${parts.day}`,minute:Number(parts.hour)*60+Number(parts.minute)};
+}
+// Display-only schedule information; no provider calls or changes to the match.
+export function scheduleDiagnostics(s,m,now=Date.now()) {
+  const {day,minute}=melbourneClock(new Date(now));
+  const today=m.start && m.end && day>=m.start && day<=m.end;
+  const reason=m.status==="final"?"Test finalised":!m.auto?"Scheduled fetching disabled":!m.apiId?"No provider match ID":!m.start||!m.end?"Test dates not configured":day<m.start?"Test dates have not started":day>m.end?"Test dates have ended":"Scheduled fetching active";
+  const enabled=m.auto && m.status!=="final" && !!m.apiId && !!today;
+  const slots=(m.slots || s.slots).map(slot=>{
+    const [h,min]=slot.split(":").map(Number), delta=minute-h*60-min;
+    const entry=m.attempts?.[`${day} ${slot}`];
+    let status=entry;
+    if(entry==="started") status="Started — check last fetch";
+    else if(entry==="failed") status=enabled&&delta>=0&&delta<30?"Failed — retry eligible":"Failed — retry window closed";
+    else if(entry==="failed after retry") status="Failed after retry";
+    else if(entry==="staged") status="Retrieved / staged";
+    else if(!entry) status=!enabled?"Not scheduled today":delta<0?"Upcoming":delta<30?"Due — waiting for cron":"Missed / no attempt recorded";
+    return {slot,status};
+  });
+  return {day,reason,slots};
+}
 // Individual series points, independent of fantasy lineup selection or ownership.
 // Only committed scores from opened/finalised Tests count; null means no record.
 export function playerSeriesPoints(s, id) {
@@ -2174,6 +2226,7 @@ export function visible(s, actor, now = Date.now()) {
         )
       : [];
   delete v.shortlists;
+  if (!permitted(s, actor, "scoring")) delete v.scheduler;
   if (actor.role !== "admin") delete v.commissioners;
   expireOffers(v, now);
   if (actor.role !== "admin" && v.trades)
@@ -2193,6 +2246,8 @@ export function visible(s, actor, now = Date.now()) {
     if (!permitted(s, actor, "scoring")) {
       delete m.review;
       delete m.attempts;
+      delete m.lastFetch;
+      delete m.liveTransition;
       delete m.apiId;
       delete m.overrides;
       delete m.unresolved;

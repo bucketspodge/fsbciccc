@@ -1,4 +1,4 @@
-import { empty, countryCode, UserError, playerNameKey, identityKeys } from "./engine.mjs";
+import { empty, countryCode, UserError, playerNameKey, identityKeys, melbourneClock } from "./engine.mjs";
 // Problems with the cricket data service (shown to the administrator as 502).
 export class ProviderError extends UserError {}
 // Conservative adapter: stage a snapshot, do not publish uncertain fielding classifications.
@@ -223,27 +223,13 @@ export async function fetchReview(m, players, key) {
     throw new ProviderError("Cricket provider did not return success (check access/quota)");
   }
   if (p.data?.id && String(p.data.id) !== String(m.apiId)) throw new ProviderError("Provider returned a different match ID");
-  return parseScorecard(p, players);
+  const review = parseScorecard(p, players);
+  // Do not infer start from a status string, scheduled date or scorecard alone.
+  review.provider = {matchId: p.status === "success" && p.data?.id === m.apiId ? m.apiId : null,
+    started: p.data?.matchStarted === true, ended: p.data?.matchEnded === true};
+  return review;
 }
-export function localClock(date) {
-  let parts = Object.fromEntries(
-    new Intl.DateTimeFormat("en-CA", {
-      timeZone: "Australia/Melbourne",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23",
-    })
-      .formatToParts(date)
-      .map((p) => [p.type, p.value]),
-  );
-  return {
-    day: `${parts.year}-${parts.month}-${parts.day}`,
-    minute: Number(parts.hour) * 60 + Number(parts.minute),
-  };
-}
+export const localClock = melbourneClock;
 export function due(s, date) {
   let { day, minute } = localClock(date);
   let out = [];
@@ -265,7 +251,7 @@ export function due(s, date) {
       if (
         delta >= 0 &&
         delta < 30 &&
-        (!m.attempts[key] || m.attempts[key] === "failed")
+        (!m.attempts?.[key] || m.attempts[key] === "failed")
       )
         out.push({ match: m.id, key });
     }

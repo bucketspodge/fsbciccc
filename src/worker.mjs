@@ -5,7 +5,7 @@ import {
   visible,
   validateBackup,
   UserError,
-  grants, permitted, backupAllowed, recordActivity,
+  grants, permitted, backupAllowed, recordActivity, autoOpenTest,
 } from "./engine.mjs";
 import {
   ProviderError,
@@ -14,7 +14,7 @@ import {
   searchSeries,
   loadSeriesSetup,
 } from "./provider.mjs";
-export const VERSION = "0.2.31";
+export const VERSION = "0.2.32";
 const json = (x, status = 200, extra = {}) =>
   new Response(JSON.stringify(x), {
     status,
@@ -387,24 +387,28 @@ async function mutate(e, fn) {
   }
   throw new ConflictError("Another update is in progress; please retry");
 }
-async function pull(e, id, key = null, actor = null) {
-  let apiId,
-    players,
-    retry = false;
+async function pull(e, id, key = null, actor = null, scheduledTime = null) {
+  let apiId, players, retry = false;
+  const attemptId = crypto.randomUUID();
+  const source = key ? "scheduled" : "manual";
   let claimed = await mutate(e, (s) => {
     if (actor && !permitted(s, actor, "scoring")) throw new UserError("Administrator only or authorised commissioner");
     let m = s.matches.find((m) => m.id === id);
-    if (!m || m.status === "final" || !m.apiId)
+    if (!m || m.status === "final" || !m.apiId) {
+      if (key) return false;
       throw new UserError("Test not available for API fetch");
-    if (key && m.attempts[key] && m.attempts[key] !== "failed") return false;
+    }
+    // Re-evaluate the schedule against the current state; an administrator may
+    // have disabled it or changed its slots since the cron read.
+    if (key && !due(s, new Date(scheduledTime)).some(x => x.match === id && x.key === key)) return false;
+    m.attempts ??= {};
     retry = key && m.attempts[key] === "failed";
-    if (
-      m.lastUpdate?.status === "fetching" &&
-      Date.now() - Date.parse(m.lastUpdate.at) < 120000
-    )
+    const recent = m.lastFetch || m.lastUpdate;
+    if (recent?.status === "fetching" && Date.now() - Date.parse(recent.at) < 120000)
       return false;
     if (key) m.attempts[key] = "started";
     m.lastUpdate = { at: new Date().toISOString(), status: "fetching" };
+    m.lastFetch = {...m.lastUpdate, source, slot:key, attemptId};
     if (actor) recordActivity(s, actor, `Requested Test ${id} scorecard fetch`);
     apiId = m.apiId;
     players = s.players;
@@ -414,22 +418,31 @@ async function pull(e, id, key = null, actor = null) {
   try {
     result = await fetchReview({ apiId }, players, e.CRICAPI_KEY);
   } catch (err) {
-    error = err.message;
+    error = err instanceof UserError ? err.message : "Unexpected provider response; published scores kept.";
   }
   await mutate(e, (s) => {
     let m = s.matches.find((m) => m.id === id);
-    if (!m || m.status === "final" || m.apiId !== apiId) return false;
+    if (!m || m.status === "final" || m.apiId !== apiId || m.lastFetch?.attemptId !== attemptId) return false;
+    const at = new Date().toISOString();
     if (JSON.stringify(s.players) !== JSON.stringify(players)) {
-      m.lastUpdate = {at:new Date().toISOString(), status:"identity changed", message:"Player details changed during fetch. Fetch again; published scores kept."};
+      m.lastUpdate = {at, status:"identity changed", message:"Player details changed during fetch. Fetch again; published scores kept."};
+      m.lastFetch = {...m.lastUpdate, source, slot:key};
       if (key) m.attempts[key] = "staged";
       return;
     }
     m.lastUpdate = {
-      at: new Date().toISOString(),
+      at,
       status: error ? "failed" : "awaiting review",
       message: error || `${Object.keys(result.stats).length} players staged`,
     };
-    if (!error) { m.review = result; m.lastSuccessfulFetch = m.lastUpdate.at; }
+    m.lastFetch = {...m.lastUpdate, source, slot:key};
+    if (!error) {
+      m.review = result;
+      m.lastSuccessfulFetch = at;
+      if (m.status === "pending") {
+        m.liveTransition = autoOpenTest(s,m,result.provider);
+      }
+    }
     if (key)
       m.attempts[key] = error
         ? retry
@@ -577,16 +590,21 @@ export default {
   // Each due Test is pulled independently, so one failure cannot stop the others.
   async scheduled(event, e, ctx) {
     if (configurationIssues(e).length) return;
-    let s;
+    let items;
     try {
-      ({ s } = await read(e));
+      await mutate(e, s => {
+        const at = new Date(event.scheduledTime).toISOString();
+        items = due(s,new Date(event.scheduledTime)).filter(item => s.matches.find(m=>m.id===item.match)?.apiId);
+        if (s.scheduler?.at && s.scheduler.at > at) { items = []; return false; }
+        s.scheduler = {at, checkedAt:new Date().toISOString(), due:items.length};
+      });
     } catch (err) {
-      console.error("FSBCICCC scheduled read failed", err?.stack || err);
+      console.error("FSBCICCC scheduled read/check failed", err?.stack || err);
       return;
     }
-    for (let item of due(s, new Date(event.scheduledTime))) {
+    for (let item of items) {
       try {
-        await pull(e, item.match, item.key);
+        await pull(e, item.match, item.key, null, event.scheduledTime);
       } catch (err) {
         console.error(
           `FSBCICCC scheduled pull failed for Test ${item.match}`,
