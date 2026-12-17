@@ -1608,11 +1608,19 @@ export function apply(s, actor, a, now = Date.now()) {
       msg = `Availability for ${p.name}, Test ${m.id}: ${availabilityLabels[a.status] || "Unconfirmed"}`;
       break;
     }
+    case "lineupOverride":
     case "lineup": {
+      const override = a.type === "lineupOverride";
+      if (override) needAdmin();
       let t = team(),
         m = match();
       assert(s.draft.status === "complete", "Finish the draft first");
-      assert(m.status === "pending", "Selections locked: Test has started");
+      if (override) {
+        assert(m.status === "live" && nextTest(s)?.id === m.id && !s.matches.some(x => x.id > m.id && x.status !== "pending"), "Only the current live Test can have its lineup overridden");
+        assert(typeof a.reason === "string" && a.reason.trim().length > 0 && a.reason.trim().length <= 240, "Enter a reason for the override (1–240 characters)");
+        const before = m.lineups[t] || [];
+        assert(Array.isArray(a.before) && JSON.stringify([...a.before].sort()) === JSON.stringify([...before].sort()), "Lineup changed; refresh and review again");
+      } else assert(m.status === "pending", "Selections locked: Test has started");
       let late = locked(m, now);
       assert(
         !late || admin,
@@ -1630,10 +1638,18 @@ export function apply(s, actor, a, now = Date.now()) {
           a.ids.every((id) => squad(s, t).some((p) => p.id === id)),
         "Select four owned players: at least 2 batters and 1 bowler",
       );
+      const before = m.lineups[t] || [];
+      if (override) {
+        assert(!s.teams.some(other => other.id !== t && (m.lineups[other.id] || []).some(id => a.ids.includes(id))), "A player is already selected by another team in this Test");
+        assert(JSON.stringify([...before].sort()) !== JSON.stringify([...a.ids].sort()), "No lineup changes to save");
+      }
       m.lineups[t] = [...a.ids];
       m.lineupSubmittedAt ??= {};
       m.lineupSubmittedAt[t] = new Date(now).toISOString();
-      msg = late
+      const describe = ids => ids.map(id => s.players.find(p => p.id === id)?.name || id).join(", ");
+      msg = override
+        ? `LOCKED LINEUP OVERRIDE — Test ${m.id}, ${teamName(s,t)}: [${describe(before)}] → [${describe(a.ids)}]. Reason: ${a.reason.trim()}`
+        : late
         ? `Lineup for ${s.teams.find((x) => x.id === t).name} entered by administrator after the Test ${m.id} deadline`
         : `Lineup saved for Test ${m.id}`;
       break;
@@ -2168,7 +2184,7 @@ export function visible(s, actor, now = Date.now()) {
         tr.to === actor.team,
     );
   for (let m of v.matches) {
-    if (actor.role !== "admin" && !locked(m)) {
+    if (actor.role !== "admin" && !locked(m, now)) {
       m.lineups = Object.fromEntries(
         Object.entries(m.lineups).filter(([id]) => Number(id) === actor.team),
       );

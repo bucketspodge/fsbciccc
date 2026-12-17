@@ -35,14 +35,14 @@ import {
   commissionerPermissions,
   draftTimer,
   draftTimerRemaining,
-} from "./engine.js?v=0.2.30";
+} from "./engine.js?v=0.2.31";
 import {
   defaultDraftFilters,
   draftPlayerRows,
-} from "./draft-filters.js?v=0.2.30";
-import { scoringWeightsView } from "./scoring-editor.js?v=0.2.30";
-import { renderLadder } from "./ladder-view.js?v=0.2.30";
-import { publishedPlayerRows, freeAgentRows, tradePlayerRows } from "./player-scores.js?v=0.2.30";
+} from "./draft-filters.js?v=0.2.31";
+import { scoringWeightsView } from "./scoring-editor.js?v=0.2.31";
+import { renderLadder } from "./ladder-view.js?v=0.2.31";
+import { publishedPlayerRows, freeAgentRows, tradePlayerRows } from "./player-scores.js?v=0.2.31";
 let ladderChoice = null;
 const $ = (id) => document.getElementById(id),
   e = (v) =>
@@ -498,21 +498,24 @@ function lineup() {
   let t = admin() ? teamId : actor.team, x = m(), ids = x.lineups[t] || [],
     players = squad(s,t), closed = locked(x,draftNow()) && !(admin() && x.status === "pending"),
     late = locked(x,draftNow()) && x.status === "pending", prev = previousLineup(s,x.id,t),
-    editable = !closed && s.draft.status === "complete", prior=previousTest(s,x.id);
+    editable = !closed && s.draft.status === "complete", prior=previousTest(s,x.id),
+    overrideAllowed = admin() && s.draft.status === "complete" && x.status === "live" && s.matches.find(m=>m.status!=="final")?.id === x.id && !s.matches.some(m=>m.id>x.id && m.status!=="pending");
   // A traded-away player must still be visible in their historical selected lineup.
   if (x.status !== "pending") players = [...players, ...ids.filter(id=>!players.some(p=>p.id===id)).map(player).filter(Boolean)];
   const pts=(v)=>v ?? "—", saved = ids.length ? (x.lineupSubmittedAt?.[t] ? `Saved ${melbourneDate(x.lineupSubmittedAt[t])}` : "Lineup recorded · submission time not available") : "No lineup submitted";
-  return `<h1>Team selection</h1><div class="row section">${matchSelect()}${teamSelect()}</div><div class="card"><h2>${name(t)}</h2><p class="muted">Select 4 players: at least 2 batters and 1 bowler. One flexible slot.</p><p>${chip(locked(x,draftNow()) ? "Locked" : "Open", locked(x,draftNow()) ? "warn" : "good")} ${x.deadline ? "Deadline: " + e(melbourneDate(x.deadline)) : "Deadline not configured"}</p><p class="lineup-deadline" id="lineup-deadline" role="timer">${e(selectionCountdown(x))}</p><p id="lineup-saved">${chip(saved, ids.length ? "good" : "warn")}</p>${prev.match && editable ? `<div class="row section"><button type="button" class="secondary" id="previous-lineup" ${prev.valid ? "" : "disabled"}>Use previous Test lineup</button><small>${prev.valid ? `From ${e(prev.match.name)} · review and save to submit` : "Previous lineup no longer eligible or complete; select manually."}</small></div>` : ""}<form data-form="lineup">${players.length ? `<div class="lineup-points-header" aria-hidden="true"><span></span><span>Player</span><span>Test points</span><span title="${e(prior?.name || "No previous finalised Test")}">Last Test</span><span>Series total</span></div>` : ""}${players.map(p=>`<label class="player check lineup-player"><input type="checkbox" name="ids" value="${e(p.id)}" ${ids.includes(p.id)?"checked":""} ${editable?"":"disabled"}><span class="lineup-player-name"><strong>${e(p.name)}</strong>${loanNote(p.id)}<br><small>${e(p.country)} · ${e(p.role)}</small><span class="lineup-evidence">${lastTestNote(p,x.id)}</span><span class="lineup-evidence">${availabilityNote(x,p)}</span></span><span class="lineup-test-points">${pts(Object.hasOwn(x.stats,p.id) && x.status!=="pending" ? score(x.stats[p.id],s.weights):null)}</span><span class="lineup-last-points">${pts(previousTestPoints(s,x.id,p.id))}</span><strong class="lineup-series-points">${pts(playerSeriesPoints(s,p.id))}</strong></label>`).join("") || '<p class="muted">Draft your squad first.</p>'}<p class="muted lineup-points-note">Last Test points are from the previous finalised series Test${prior ? ` (${e(prior.name)})` : ""}. Series totals include all published individual scores, including bench points. A dash means no recorded score. Availability is advisory and manually updated.</p><p id="lineup-status">${ids.length}/4 selected · ${legal(s,ids)?"Legal lineup":"Select a legal lineup"}</p>${late ? `<p class="muted">${admin()?"Deadline passed: as administrator you can still enter this lineup until the Test opens.":"Deadline passed. Ask the administrator if a change is needed."} If a team has no lineup, opening the Test may reuse its previous eligible lineup.</p>` : ""}<button id="save-lineup" ${editable?"":"disabled"}>Save lineup</button></form></div>`;
+  return `<h1>Team selection</h1><div class="row section">${matchSelect()}${teamSelect()}</div><div class="card"><h2>${name(t)}</h2><p class="muted">Select 4 players: at least 2 batters and 1 bowler. One flexible slot.</p><p>${chip(locked(x,draftNow()) ? "Locked" : "Open", locked(x,draftNow()) ? "warn" : "good")} ${x.deadline ? "Deadline: " + e(melbourneDate(x.deadline)) : "Deadline not configured"}</p><p class="lineup-deadline" id="lineup-deadline" role="timer">${e(selectionCountdown(x))}</p><p id="lineup-saved">${chip(saved, ids.length ? "good" : "warn")}</p>${prev.match && editable ? `<div class="row section"><button type="button" class="secondary" id="previous-lineup" ${prev.valid ? "" : "disabled"}>Use previous Test lineup</button><small>${prev.valid ? `From ${e(prev.match.name)} · review and save to submit` : "Previous lineup no longer eligible or complete; select manually."}</small></div>` : ""}<form data-form="lineup">${overrideAllowed ? `<div class="section"><label class="check"><input type="checkbox" id="lineup-override"> <strong>Override locked lineup (administrator only)</strong></label><p class="muted">Correct an exceptional selection issue for this live Test. Published team totals will be recalculated; other teams remain locked.</p><label>Reason for override<input name="overrideReason" id="lineup-override-reason" maxlength="240" placeholder="e.g. agreed late injury replacement" disabled></label></div>` : ""}${players.length ? `<div class="lineup-points-header" aria-hidden="true"><span></span><span>Player</span><span>Test points</span><span title="${e(prior?.name || "No previous finalised Test")}">Last Test</span><span>Series total</span></div>` : ""}${players.map(p=>`<label class="player check lineup-player"><input type="checkbox" name="ids" value="${e(p.id)}" ${ids.includes(p.id)?"checked":""} ${editable?"":"disabled"}><span class="lineup-player-name"><strong>${e(p.name)}</strong>${loanNote(p.id)}<br><small>${e(p.country)} · ${e(p.role)}</small><span class="lineup-evidence">${lastTestNote(p,x.id)}</span><span class="lineup-evidence">${availabilityNote(x,p)}</span></span><span class="lineup-test-points">${pts(Object.hasOwn(x.stats,p.id) && x.status!=="pending" ? score(x.stats[p.id],s.weights):null)}</span><span class="lineup-last-points">${pts(previousTestPoints(s,x.id,p.id))}</span><strong class="lineup-series-points">${pts(playerSeriesPoints(s,p.id))}</strong></label>`).join("") || '<p class="muted">Draft your squad first.</p>'}<p class="muted lineup-points-note">Last Test points are from the previous finalised series Test${prior ? ` (${e(prior.name)})` : ""}. Series totals include all published individual scores, including bench points. A dash means no recorded score. Availability is advisory and manually updated.</p><p id="lineup-status">${ids.length}/4 selected · ${legal(s,ids)?"Legal lineup":"Select a legal lineup"}</p>${late ? `<p class="muted">${admin()?"Deadline passed: as administrator you can still enter this lineup until the Test opens.":"Deadline passed. Ask the administrator if a change is needed."} If a team has no lineup, opening the Test may reuse its previous eligible lineup.</p>` : ""}<button id="save-lineup" ${editable?"":"disabled"}>${overrideAllowed?"Save locked lineup override":"Save lineup"}</button></form></div>`;
 }
 function tickLineupDeadline() {
   const el=$("lineup-deadline"); if (!el || !s) return;
   const x=m(); el.textContent=selectionCountdown(x);
   if (locked(x,draftNow()) && !(admin() && x.status === "pending")) {
-    document.querySelectorAll('form[data-form="lineup"] input, #save-lineup, #previous-lineup').forEach(el=>el.disabled=true);
+    const armed = admin() && x.status === "live" && $("lineup-override")?.checked;
+    document.querySelectorAll('form[data-form="lineup"] input[name="ids"], #save-lineup, #previous-lineup, #lineup-override-reason').forEach(el=>el.disabled=!armed);
   }
 }
 function lineupDirty() {
   const f=document.querySelector('form[data-form="lineup"]'); if (!f || !s) return false;
+  if ($("lineup-override")?.checked) return true;
   const ids=[...f.querySelectorAll('input[name="ids"]:checked')].map(el=>el.value).sort();
   return JSON.stringify(ids)!==JSON.stringify([...(m().lineups[admin()?teamId:actor.team] || [])].sort());
 }
@@ -1414,6 +1417,14 @@ document.addEventListener("click", (ev) => {
 });
 document.addEventListener("change", (ev) => {
   let el = ev.target;
+  if (el.id === "lineup-override") {
+    if (!el.checked) {
+      const ids = m().lineups[teamId] || [];
+      document.querySelectorAll('form[data-form="lineup"] input[name="ids"]').forEach(box=>box.checked=ids.includes(box.value));
+      $("lineup-override-reason").value="";
+    }
+    tickLineupDeadline(); refreshLineupStatus(); return;
+  }
   if (el.hasAttribute("data-appearance-id")) { refreshBulkAppearance(); return; }
   if (el.id === "availability-match" || el.id === "availability-player") {
     if (el.id === "availability-match") availabilityMatch=Number(el.value); else availabilityPlayer=el.value;
@@ -1723,14 +1734,18 @@ document.addEventListener("submit", async (ev) => {
       case "availability":
         a={type:"playerAvailability",match:availabilityMatch,player:availabilityPlayer,status:get("availabilityStatus"),note:get("availabilityNote")};
         break;
-      case "lineup":
-        a = {
-          type: "lineup",
-          match: matchId,
-          team: admin() ? teamId : actor.team,
-          ids: d.getAll("ids"),
-        };
+      case "lineup": {
+        const ids=d.getAll("ids"), t=admin()?teamId:actor.team, x=m();
+        if ($("lineup-override")?.checked) {
+          if (!admin() || x.status!=="live") throw Error("Administrator only, current live Test required");
+          const reason=String(get("overrideReason")||"").trim();
+          if (!reason) throw Error("Enter a reason for overriding this locked lineup");
+          if (!legal(s,ids)) throw Error("Select four eligible players before saving");
+          if (!confirm(`Override ${team(t).name}'s locked lineup for ${x.name}? Published team scores will change. This action will be logged.`)) return;
+          a={type:"lineupOverride",match:matchId,team:t,ids,before:[...(x.lineups[t]||[])],reason};
+        } else a={type:"lineup",match:matchId,team:t,ids};
         break;
+      }
       case "swap":
         a = {
           type: "swap",
